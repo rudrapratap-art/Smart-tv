@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 process.env.SUPABASE_URL = "https://example.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "unit-test-key";
 const db = require("../lib/supabase");
+const gemini = require("../lib/gemini");
 const { toDisplayState, broadcastClassroomState } = require("../lib/classroom-state");
 
 test("question reads continue through a server-side five-row cap", async () => {
@@ -165,5 +166,47 @@ test("closing a Telegram quiz deactivates only the requested active quiz", async
     assert.deepEqual(JSON.parse(request.body), { active: false });
   } finally {
     global.fetch = originalFetch;
+  }
+});
+
+
+test("AI generator requires both language fields for bilingual questions", async () => {
+  const originalFetch = global.fetch;
+  const originalKey = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "unit-test-key";
+  global.fetch = async () => new Response(JSON.stringify({
+    choices: [{ message: { content: JSON.stringify({ questions: [{
+      hi: "प्रकाश क्या है?", en: "", opts: ["प्रकाश (Light)", "ध्वनि (Sound)", "ऊष्मा (Heat)", "जल (Water)"], answer: 0, explain: "परिभाषा"
+    }] }) } }]
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  try {
+    await assert.rejects(
+      gemini.generateQuestions({ cls: "Class 10", subject: "Science", chapter: "Light", count: 1, language: "both" }),
+      /format या language गलत है/
+    );
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = originalKey;
+  }
+});
+
+test("AI generator rejects duplicate question text", async () => {
+  const originalFetch = global.fetch;
+  const originalKey = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "unit-test-key";
+  const question = { hi: "प्रकाश क्या है?", en: "What is light?", opts: ["प्रकाश (Light)", "ध्वनि (Sound)", "ऊष्मा (Heat)", "जल (Water)"], answer: 0, explain: "परिभाषा" };
+  global.fetch = async () => new Response(JSON.stringify({
+    choices: [{ message: { content: JSON.stringify({ questions: [question, { ...question }] }) } }]
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  try {
+    await assert.rejects(
+      gemini.generateQuestions({ cls: "Class 10", subject: "Science", chapter: "Light", count: 2, language: "both" }),
+      /duplicate questions/
+    );
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = originalKey;
   }
 });
