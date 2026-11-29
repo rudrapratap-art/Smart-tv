@@ -41,6 +41,7 @@ const secondKeyboard = {
   keyboard: [
     [{ text: "📲 Start Group Quiz" }],
     [{ text: "📊 Download Reports" }],
+    [{ text: "✨ Generate Questions" }],
     [{ text: "💾 Backup" }, { text: "♻️ Restore" }],
     [{ text: "📄 CSV Help" }, { text: "📥 CSV Template" }],
     [{ text: "⬅️ Main Menu" }]
@@ -62,6 +63,7 @@ const selectionSessions = new Map();
 const pendingCsvImports = new Map();
 const pendingRestores = new Map();
 const pendingAiGenerations = new Map();
+const aiGenerationFlows = new Map();
 
 const activeQuizRuns = new Map();
 const QUIZ_QUESTION_SECONDS = 30;
@@ -523,7 +525,149 @@ async function showChapterSelection(chatId, questions, filter) {
   await reply(chatId, "📖 <b>Select Chapter</b>\n" + escapeHtml(filter.cls + " / " + filter.subject), optionKeyboard("📖 ", chapters));
 }
 
-async function getState(room, questions) {
+
+function normalizeAiClass(value) {
+  const match = String(value || "").trim().match(/(?:class\\s*)?(\\d{1,2})/i);
+  return match ? "Class " + Number(match[1]) : String(value || "").trim();
+}
+function normalizeAiChapter(value) {
+  return String(value || "").toLowerCase().normalize("NFKD")
+    .replace(/[–—-]/g, " ").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+}
+const AI_CHAPTER_ALIASES = [
+  { cls: "Class 10", canonical: "Life Processes", aliases: ["Biological Processes"] },
+  { cls: "Class 10", canonical: "How do Organisms Reproduce?", aliases: ["How Organisms Reproduce"] },
+  { cls: "Class 10", canonical: "Light – Reflection and Refraction", aliases: ["Light"] },
+  { cls: "Class 9", canonical: "Describing Motion Around Us", aliases: ["Motion"] }
+];
+function hasExistingChapterQuestions(bank, cls, subject, chapter) {
+  const classKey = normalizeAiClass(cls).toLowerCase();
+  const subjectKey = String(subject || "").trim().toLowerCase();
+  const chapterKey = normalizeAiChapter(chapter);
+  const alias = AI_CHAPTER_ALIASES.find(item =>
+    item.cls.toLowerCase() === classKey && normalizeAiChapter(item.canonical) === chapterKey
+  );
+  const allowedNames = new Set([chapterKey, ...(alias?.aliases || []).map(normalizeAiChapter)]);
+  return (bank || []).some(q =>
+    normalizeAiClass(q.cls).toLowerCase() === classKey &&
+    String(q.subject || "").trim().toLowerCase() === subjectKey &&
+    allowedNames.has(normalizeAiChapter(q.chapter))
+  );
+}
+function aiFlowKeyboard(values, stage, label) {
+  const buttons = values.map((value, index) => ({
+    text: String(label(value, index)).slice(0, 60),
+    callback_data: "aig:" + stage + ":" + index
+  }));
+  const rows = [];
+  for (let i = 0; i < buttons.length; i += 2) rows.push(buttons.slice(i, i + 2));
+  if (stage !== "class") rows.push([{ text: "⬅️ Back", callback_data: "aig:back" }]);
+  return { inline_keyboard: rows };
+}
+async function editAiFlowPrompt(chatId, messageId, text, replyMarkup) {
+  if (messageId) {
+    return telegram("editMessageText", {
+      chat_id: chatId, message_id: messageId, text,
+      parse_mode: "HTML", reply_markup: replyMarkup
+    });
+  }
+  return telegram("sendMessage", {
+    chat_id: chatId, text, parse_mode: "HTML", reply_markup: replyMarkup
+  });
+}
+async function showAiClassSelection(chatId, messageId) {
+  const catalog = await db.getSyllabusChapters();
+  const classes = [...new Set(catalog.map(row => normalizeAiClass(row.class_name)))];
+  if (!classes.length) throw new Error("Syllabus chapter catalog खाली है।");
+  const session = { stage: "class", classes, createdAt: Date.now() };
+  aiGenerationFlows.set(String(chatId), session);
+  await editAiFlowPrompt(chatId, messageId,
+    "✨ <b>AI Question Generator</b>\\nपहले Class चुनें:", aiFlowKeyboard(classes, "class", x => "🎓 " + x));
+}
+async function showAiSubjectSelection(chatId, messageId, session) {
+  const catalog = await db.getSyllabusChapters(session.cls);
+  const subjects = [...new Set(catalog.map(row => String(row.subject || "").trim()).filter(Boolean))];
+  session.stage = "subject"; session.subjects = subjects;
+  aiGenerationFlows.set(String(chatId), session);
+  await editAiFlowPrompt(chatId, messageId,
+    "🎓 <b>" + escapeHtml(session.cls) + "</b>\\nअब Subject चुनें:", aiFlowKeyboard(subjects, "subject", x => "📘 " + x));
+}
+async function showAiChapterSelection(chatId, messageId, session) {
+  const [catalog, bank] = await Promise.all([
+    db.getSyllabusChapters(session.cls, session.subject), db.getQuestions()
+  ]);
+  const skipped = catalog.filter(row => hasExistingChapterQuestions(bank, session.cls, session.subject, row.chapter));
+  const available = catalog.filter(row => !hasExistingChapterQuestions(bank, session.cls, session.subject, row.chapter));
+  session.stage = "chapter"; session.chapters = available; session.skippedExisting = skipped.length;
+  aiGenerationFlows.set(String(chatId), session);
+  if (!available.length) {
+    await editAiFlowPrompt(chatId, messageId,
+      "📖 <b>" + escapeHtml(session.cls + " / " + session.subject) + "</b>\\nइस class के सभी " + catalog.length +
+      " chapters में पहले से questions मौजूद हैं। इसलिए कोई chapter दोबारा generate नहीं किया गया।\\n\\nकिसी दूसरे Class को चुनने के लिए नीचे Back दबाएँ।",
+      { inline_keyboard: [[{ text: "⬅️ Back", callback_data: "aig:back" }]] });
+    return;
+  }
+  const title = "📖 <b>" + escapeHtml(session.cls + " / " + session.subject) + "</b>\\nQuestion generate करने के लिए खाली Chapter चुनें:";
+  const note = skipped.length ? "\\n<em>" + skipped.length + " chapters पहले से questions होने के कारण skip किए गए।</em>" : "";
+  await editAiFlowPrompt(chatId, messageId, title + note,
+    aiFlowKeyboard(available, "chapter", row => row.chapter_number + ". " + row.chapter));
+}
+async function showAiCountSelection(chatId, messageId, session) {
+  session.stage = "count"; session.counts = [10, 25, 50];
+  aiGenerationFlows.set(String(chatId), session);
+  await editAiFlowPrompt(chatId, messageId,
+    "📚 <b>" + escapeHtml(session.chapter.chapter) + "</b>\\nकितने MCQ generate करने हैं?\\nDefault: Medium difficulty · Hindi + English",
+    aiFlowKeyboard(session.counts, "count", count => "📝 " + count + " Questions"));
+}
+async function createAiPreview(chatId, generated, cls, subject, chapter) {
+  if (!Array.isArray(generated) || !generated.length) throw new Error("AI ने कोई valid question generate नहीं किया।");
+  pendingAiGenerations.set(String(chatId), {
+    questions: generated, cls, subject, chapter, createdAt: Date.now()
+  });
+  const preview = generated.slice(0, 5).map((q,i) =>
+    (i+1) + ". <b>" + escapeHtml(q.hi || q.en) + "</b>\\n" +
+    (Array.isArray(q.opts) ? q.opts : []).map((o,j) => String.fromCharCode(65+j) + ". " + escapeHtml(o)).join("\\n") +
+    "\\nAnswer: <b>" + (["A","B","C","D"][Number(q.answer)] || "—") + "</b>"
+  ).join("\\n\\n");
+  await telegram("sendMessage", {
+    chat_id: chatId,
+    text: "✨ <b>OpenRouter AI Preview</b>\\n\\n🎓 " + escapeHtml(cls) + " / " + escapeHtml(subject) +
+      "\\n📖 " + escapeHtml(chapter) + "\\n📚 Generated: <b>" + generated.length + "</b>\\n\\n" + preview +
+      (generated.length > 5 ? "\\n\\n…और " + (generated.length-5) + " questions" : "") +
+      "\\n\\nConfirm करने पर Supabase Question Bank में save होंगे।",
+    parse_mode: "HTML",
+    reply_markup: { inline_keyboard: [[
+      { text: "✅ Confirm & Save", callback_data: "ai_confirm" },
+      { text: "❌ Cancel", callback_data: "ai_cancel" }
+    ]] }
+  });
+}
+async function generateFromAiFlow(chatId, messageId, session, count) {
+  const bank = await db.getQuestions();
+  if (hasExistingChapterQuestions(bank, session.cls, session.subject, session.chapter.chapter)) {
+    await telegram("answerCallbackQuery", { callback_query_id: session.callbackId, text: "इस chapter में questions आ गए हैं; इसे skip किया।", show_alert: true }).catch(() => {});
+    await showAiChapterSelection(chatId, messageId, session);
+    return;
+  }
+  session.stage = "generating";
+  aiGenerationFlows.set(String(chatId), session);
+  await editAiFlowPrompt(chatId, messageId,
+    "⏳ <b>" + count + " questions generate हो रहे हैं…</b>\\n" +
+    escapeHtml(session.cls + " / " + session.subject + " / " + session.chapter.chapter),
+    { inline_keyboard: [] });
+  try {
+    const generated = await gemini.generateQuestions({
+      cls: session.cls, subject: session.subject, chapter: session.chapter.chapter,
+      count, difficulty: "medium", language: "both"
+    });
+    aiGenerationFlows.delete(String(chatId));
+    await createAiPreview(chatId, generated, session.cls, session.subject, session.chapter.chapter);
+  } catch (error) {
+    console.error("Telegram AI generator:", error.message);
+    await reply(chatId, "⚠️ Question generation failed: " + escapeHtml(error.message), secondKeyboard);
+  }
+}
+\nasync function getState(room, questions) {
   const saved = await db.getClassroomState(room);
   return saved || { questions, index: 0, showAnswer: false, room, language: "both", progress: true };
 }
