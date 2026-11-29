@@ -156,7 +156,7 @@ if($("cloudStudentReports"))$("cloudStudentReports").addEventListener("click",ev
  const button=event.target.closest(".cloud-certificate");
  if(button)printStudentCertificate(Number(button.dataset.studentIndex));
 });
-function showPage(id){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===id));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.page===id));if(id==="controller")renderController()}; if(id==="analytics")loadCloudAnalytics()
+function showPage(id){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===id));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.page===id));if(id==="controller")renderController();if(id==="analytics")loadCloudAnalytics()}
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 if($("quickAi"))$("quickAi").onclick=()=>showPage("ai");
 function move(n){
