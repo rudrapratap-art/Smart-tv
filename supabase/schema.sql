@@ -75,3 +75,21 @@ revoke all on public.telegram_quizzes from anon, authenticated;
 revoke all on public.telegram_quiz_responses from anon, authenticated;
 grant all on public.telegram_quizzes to service_role;
 grant all on public.telegram_quiz_responses to service_role;
+
+
+-- Teacher-entered student answers for chapter-wise reports and certificates.
+create table if not exists public.classroom_student_scores (
+  id text primary key,
+  student_name text not null,
+  class_name text not null,
+  subject text not null,
+  chapter text not null,
+  question_text text not null default '',
+  is_correct boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists classroom_student_scores_created_at_idx on public.classroom_student_scores (created_at);
+create index if not exists classroom_student_scores_report_idx on public.classroom_student_scores (class_name, subject, chapter, student_name);
+alter table public.classroom_student_scores enable row level security;
+revoke all on public.classroom_student_scores from anon, authenticated;
+grant all on public.classroom_student_scores to service_role;
