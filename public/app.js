@@ -142,15 +142,6 @@ async function loadCloudAnalytics(){
   if(status)status.textContent="Cloud report updated successfully.";
  }catch(error){if(status)status.textContent="Report load failed: "+error.message;console.error("Cloud analytics:",error)}
 }
-function printStudentCertificate(index){
- const student=cloudAnalytics?.students?.[index];
- if(!student)return;
- const popup=window.open("","_blank","width=900,height=700");
- if(!popup){toast("Certificate popup browser ने block कर दिया");return}
- const date=new Date().toLocaleDateString();
- popup.document.write("<!doctype html><html><head><title>Student Achievement Certificate</title><style>body{font-family:Georgia,serif;background:#f4f4f4;padding:40px}.certificate{background:white;border:12px double #243b53;padding:55px;text-align:center;max-width:850px;margin:auto}.eyebrow{letter-spacing:5px;color:#52677d}.name{font-size:42px;margin:28px 0;color:#17324d}.score{font-size:26px;margin:24px}.footer{margin-top:60px;display:flex;justify-content:space-between}button{padding:12px 24px;margin:20px}@media print{button{display:none}body{background:white;padding:0}.certificate{border-color:#111}}</style></head><body><button onclick='window.print()'>Print / Save as PDF</button><div class='certificate'><div class='eyebrow'>SMART CLASSROOM</div><h1>Certificate of Achievement</h1><p>This certificate is proudly presented to</p><div class='name'>"+esc(student.name)+"</div><p>For participation and achievement in Smart Classroom quizzes.</p><div class='score'>"+student.correct+" correct answers · "+student.accuracy+"% accuracy</div><p>Based on "+student.attempts+" recorded answers</p><div class='footer'><span>Date: "+date+"</span><span>Teacher / School</span></div></div></body></html>");
- popup.document.close();
-}
 if($("refreshTelegramAnalytics"))$("refreshTelegramAnalytics").onclick=loadCloudAnalytics;
 
 function showPage(id){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===id));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.page===id));if(id==="controller")renderController();if(id==="analytics")loadCloudAnalytics()}
