@@ -1028,12 +1028,9 @@ async function handleUpdate(update, io) {
         };
         const rawClass = String(pendingAi.cls || pendingAi.questions[0]?.cls || "").trim();
         const classNumber = rawClass.match(/^(?:class\s*)?(\d{1,2})(?:st|nd|rd|th)?$/i);
-        const classValue = canonicalValue(
-          classNumber
-            ? (existing.map(q => q.cls).find(value => new RegExp("^class\\s*" + Number(classNumber[1]) + "$", "i").test(String(value || "")) ) || ("Class " + Number(classNumber[1])))
-            : rawClass,
-          existing.map(q => q.cls)
-        );
+        const classValue = existing.map(q => String(q.cls || "").trim())
+          .find(value => normalizeAiClass(value).toLowerCase() === normalizeAiClass(rawClass).toLowerCase()) ||
+          normalizeAiClass(rawClass);
         const rawSubject = String(pendingAi.subject || pendingAi.questions[0]?.subject || "").trim();
         const subjectValue = canonicalValue(rawSubject, existing.filter(q => String(q.cls) === classValue).map(q => q.subject));
         const rawChapter = String(pendingAi.chapter || pendingAi.questions[0]?.chapter || "").trim();
