@@ -299,7 +299,7 @@ async function sendDocument(chatId, filename, content, contentType) {
   if (!result.ok) throw new Error(result.description || "Telegram पर backup भेजने में समस्या हुई।");
 }
 
-async function downloadPerformanceReport(chatId) {
+async function downloadPerformanceReport(chatId, filter = {}) {
   const [manualScores, quizzes, responses, questions] = await Promise.all([
     db.getClassroomStudentScores(), db.getTelegramQuizHistory(),
     db.getAllTelegramQuizResponses(), db.getQuestions()
@@ -331,13 +331,15 @@ async function downloadPerformanceReport(chatId) {
   const summary = [...grouped.values()].map(x => ({
     ...x, accuracy: Math.round(x.correctCount / Math.max(1,x.total) * 100)
   })).sort((a,b) => a.cls.localeCompare(b.cls) || a.subject.localeCompare(b.subject) || a.chapter.localeCompare(b.chapter) || a.student.localeCompare(b.student));
+  const reportSummary = summary.filter(x => (!filter.cls || x.cls.toLowerCase() === filter.cls.toLowerCase()) && (!filter.subject || x.subject.toLowerCase() === filter.subject.toLowerCase()) && (!filter.chapter || x.chapter.toLowerCase() === filter.chapter.toLowerCase()) && (!filter.student || x.student.toLowerCase().includes(filter.student.toLowerCase())));
+  if (!reportSummary.length) { await reply(chatId, "इस filter के लिए कोई report नहीं मिली। Class | Subject | Chapter | Student format जाँचें।"); return; }
   const headers = ["Student","Class","Subject","Chapter","Correct","Total","Accuracy","Certificate Eligible","Source"];
-  const csv = "\uFEFF" + [headers,...summary.map(x => [
+  const csv = "\uFEFF" + [headers,...reportSummary.map(x => [
     x.student,x.cls,x.subject,x.chapter,x.correctCount,x.total,x.accuracy+"%",x.accuracy>=40?"Yes":"No",x.source
   ])].map(row => row.map(csvCell).join(",")).join("\r\n");
   const stamp = new Date().toISOString().slice(0,10);
   await sendDocument(chatId,"smart-classroom-chapter-performance-"+stamp+".csv",csv,"text/csv;charset=utf-8");
-  const eligible = summary.filter(x => x.accuracy >= 40).slice(0,20);
+  const eligible = reportSummary.filter(x => x.accuracy >= 40).slice(0,20);
   for (const item of eligible) {
     const safeName = String(item.student).replace(/[^a-z0-9_-]+/gi,"_").slice(0,35) || "student";
     const html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Achievement Certificate</title><style>body{font-family:Georgia,serif;background:#f5f5f5;padding:28px}.cert{background:white;border:10px double #243b53;padding:42px;text-align:center;max-width:850px;margin:auto}.name{font-size:38px;color:#17324d;margin:24px}.score{font-size:25px;margin:20px}.sign{font-family:cursive;font-size:30px;margin-top:38px}.small{color:#53657b}</style></head><body><div class=\"cert\"><p class=\"small\">SMART CLASSROOM</p><h1>Certificate of Achievement</h1><p>This certificate is proudly presented to</p><div class=\"name\">"+escapeHtml(item.student)+"</div><p>For achievement in a chapter-wise assessment</p><p><b>"+escapeHtml(item.cls)+" · "+escapeHtml(item.subject)+"</b></p><p><b>"+escapeHtml(item.chapter)+"</b></p><div class=\"score\">"+item.correctCount+" / "+item.total+" · "+item.accuracy+"% Accuracy</div><p>Minimum eligibility: 40%</p><p>Date: "+new Date().toLocaleDateString("en-IN")+"</p><div class=\"sign\">Rudra Pratap Kumar</div><p class=\"small\">Teacher / Smart Classroom</p></div></body></html>";
@@ -1071,7 +1073,7 @@ async function handleUpdate(update, io) {
       return;
     }
 
-    if (command === "/downloadreport") { await downloadPerformanceReport(chatId); return; }
+    if (command === "/downloadreport") { const parts=arg.split("|").map(x=>x.trim()); await downloadPerformanceReport(chatId,{cls:parts[0]||"",subject:parts[1]||"",chapter:parts[2]||"",student:parts[3]||""}); return; }
 
     if (command === "/backup") {
       await backupCommand(chatId);
@@ -1104,7 +1106,7 @@ async function handleUpdate(update, io) {
       await reply(chatId,
         "🏫 <b>Smart Classroom Admin Bot</b>\n\n" +
         "/status — classroom status\n/select — Class → Subject → Chapter चुनें\n/next — अगला सवाल\n/prev — पिछला सवाल\n/answer — उत्तर दिखाएँ\n/hide — उत्तर छिपाएँ\n" +
-        "/list — questions की सूची\n/add — नया question जोड़ें\n/generate — OpenRouter AI से MCQ बनाएं\n/csv — CSV import format\n/csvtemplate — sample CSV डाउनलोड करें\n/backup — JSON + CSV backup भेजें\n/downloadreport — Chapter-wise performance report और eligible certificates डाउनलोड करें\n/restore — JSON backup restore करें\n/edit — question बदलें\n/delete ID — question हटाएँ\n" +
+        "/list — questions की सूची\n/add — नया question जोड़ें\n/generate — OpenRouter AI से MCQ बनाएं\n/csv — CSV import format\n/csvtemplate — sample CSV डाउनलोड करें\n/backup — JSON + CSV backup भेजें\n/downloadreport — Chapter-wise report डाउनलोड करें; optional: Class | Subject | Chapter | Student\n/restore — JSON backup restore करें\n/edit — question बदलें\n/delete ID — question हटाएँ\n" +
         "/setduration मिनट — Telegram Group Quiz की कुल अवधि\n/setquestions संख्या — Telegram Group Quiz में सवालों की संख्या\n/setptime सेकंड — Telegram Group Quiz में प्रति सवाल समय\n/quiz — Telegram Group में Quiz शुरू करें\n/quizstop — Telegram Group Quiz रोकें\n\n" +
         "<b>/add format:</b>\n<code>/add Class 8 | Science | Light | प्रकाश क्या है? | What is light? | A | B | C | D | B | Explanation</code>\n" +
         "<b>/edit format:</b>\n<code>/edit ID | Class 8 | Science | Light | ...same fields...</code>\n" +
