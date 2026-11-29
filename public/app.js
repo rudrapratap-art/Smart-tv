@@ -118,7 +118,45 @@ async function bootstrapRemote(){
  $("totalCount").textContent=questions.length;renderList();renderController();
  if(socket&&socket.connected)socket.emit("join-room",room);
 }
-function showPage(id){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===id));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.page===id));if(id==="controller")renderController()}
+let cloudAnalytics = null;
+async function loadCloudAnalytics(){
+ const status=$("telegramAnalyticsStatus");
+ const key=localStorage.getItem("sc_admin_key")||"";
+ if(!key){if(status)status.textContent="पहले Settings में Cloud Admin API Key सेव करें।";return}
+ if(status)status.textContent="Cloud report लोड हो रही है…";
+ try{
+  const response=await fetch("/api/analytics",{headers:{"X-Admin-Key":key},cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+  cloudAnalytics=data;
+  $("cloudStudents").textContent=data.summary.students;
+  $("cloudQuizzes").textContent=data.summary.quizzes;
+  $("cloudAttempts").textContent=data.summary.attempts;
+  $("cloudAccuracy").textContent=data.summary.accuracy+"%";
+  $("cloudStudentReports").innerHTML=data.students.length
+   ? "<h3>Individual Student Reports</h3><div class='table-wrap'><table><thead><tr><th>Student</th><th>Answers</th><th>Correct</th><th>Accuracy</th><th>Certificate</th></tr></thead><tbody>"+data.students.map((student,i)=>"<tr><td>"+esc(student.name)+"</td><td>"+student.attempts+"</td><td>"+student.correct+"</td><td>"+student.accuracy+"%</td><td><button class='secondary cloud-certificate' data-student-index='"+i+"'>Print</button></td></tr>").join("")+"</tbody></table></div>"
+   : "<p class='muted'>अभी Telegram Group Quiz के कोई student answers उपलब्ध नहीं हैं।</p>";
+  $("cloudQuizHistory").innerHTML=data.quizzes.length
+   ? "<h3 style='margin-top:20px'>Recent Quiz History</h3><div class='table-wrap'><table><thead><tr><th>Date</th><th>Question</th><th>Answers</th><th>Accuracy</th></tr></thead><tbody>"+data.quizzes.map(q=>"<tr><td>"+esc(q.created_at?new Date(q.created_at).toLocaleString():"—")+"</td><td>"+esc(q.question||"Quiz question").slice(0,180)+"</td><td>"+q.attempts+"</td><td>"+q.accuracy+"%</td></tr>").join("")+"</tbody></table></div>"
+   : "";
+  if(status)status.textContent="Cloud report updated successfully.";
+ }catch(error){if(status)status.textContent="Report load failed: "+error.message;console.error("Cloud analytics:",error)}
+}
+function printStudentCertificate(index){
+ const student=cloudAnalytics?.students?.[index];
+ if(!student)return;
+ const popup=window.open("","_blank","width=900,height=700");
+ if(!popup){toast("Certificate popup browser ने block कर दिया");return}
+ const date=new Date().toLocaleDateString();
+ popup.document.write("<!doctype html><html><head><title>Student Achievement Certificate</title><style>body{font-family:Georgia,serif;background:#f4f4f4;padding:40px}.certificate{background:white;border:12px double #243b53;padding:55px;text-align:center;max-width:850px;margin:auto}.eyebrow{letter-spacing:5px;color:#52677d}.name{font-size:42px;margin:28px 0;color:#17324d}.score{font-size:26px;margin:24px}.footer{margin-top:60px;display:flex;justify-content:space-between}button{padding:12px 24px;margin:20px}@media print{button{display:none}body{background:white;padding:0}.certificate{border-color:#111}}</style></head><body><button onclick='window.print()'>Print / Save as PDF</button><div class='certificate'><div class='eyebrow'>SMART CLASSROOM</div><h1>Certificate of Achievement</h1><p>This certificate is proudly presented to</p><div class='name'>"+esc(student.name)+"</div><p>For participation and achievement in Smart Classroom quizzes.</p><div class='score'>"+student.correct+" correct answers · "+student.accuracy+"% accuracy</div><p>Based on "+student.attempts+" recorded answers</p><div class='footer'><span>Date: "+date+"</span><span>Teacher / School</span></div></div></body></html>");
+ popup.document.close();
+}
+if($("refreshTelegramAnalytics"))$("refreshTelegramAnalytics").onclick=loadCloudAnalytics;
+if($("cloudStudentReports"))$("cloudStudentReports").addEventListener("click",event=>{
+ const button=event.target.closest(".cloud-certificate");
+ if(button)printStudentCertificate(Number(button.dataset.studentIndex));
+});
+function showPage(id){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===id));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.page===id));if(id==="controller")renderController()}; if(id==="analytics")loadCloudAnalytics()
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 if($("quickAi"))$("quickAi").onclick=()=>showPage("ai");
 function move(n){
