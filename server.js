@@ -10,10 +10,12 @@ const crypto = require("crypto");
 const guestQuiz = require("./lib/guest-quiz");
 
 const app = express();
+app.set("trust proxy", 1);
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: false } });
 app.use(express.json({ limit: "10mb" }));
 app.use(express.static(path.join(__dirname, "public")));
+app.get("/quiz", (req, res) => res.sendFile(path.join(__dirname, "public", "quiz.html")));
 
 const DEFAULT_ROOM = String(process.env.CLASSROOM_ROOM || "CLASS10").toUpperCase();
 const ADMIN_KEY = process.env.CLASSROOM_ADMIN_KEY || "";

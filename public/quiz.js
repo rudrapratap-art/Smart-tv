@@ -109,7 +109,6 @@
   function renderQuestion() {
     const question = state.questions[state.index];
     if (!question) return;
-    state.checkResult = null;
     $("questionCounter").textContent = "Question "+(state.index+1)+" of "+state.questions.length;
     $("questionNumber").textContent = String(state.index+1).padStart(2,"0");
     $("answeredCounter").textContent = state.answers.size+" answered";
@@ -140,6 +139,7 @@
     }
     $("checkAnswer").classList.toggle("hidden", state.mode !== "practice" || state.checked.has(String(question.id)));
     $("nextQuestion").classList.toggle("hidden", state.mode !== "practice" || !state.checked.has(String(question.id)));
+    $("skipQuestion").classList.toggle("hidden", state.mode !== "practice" || state.checked.has(String(question.id)));
     $("prevQuestion").classList.toggle("hidden", state.mode !== "exam" || state.index === 0);
     $("submitTest").textContent = state.index === state.questions.length-1 ? "Test Submit करें" : "Submit Test";
     renderQuestionNav();
@@ -163,6 +163,7 @@
     finally { $("checkAnswer").disabled = false; }
   }
   function nextQuestion() {
+    state.checkResult = null;
     if (state.index < state.questions.length-1) { state.index += 1; renderQuestion(); }
     else finishTest();
   }
@@ -261,6 +262,7 @@
   document.querySelectorAll('input[name="mode"]').forEach(input=>input.addEventListener("change",updateModeUI));
   $("checkAnswer").addEventListener("click",checkAnswer);
   $("nextQuestion").addEventListener("click",nextQuestion);
+  $("skipQuestion").addEventListener("click",nextQuestion);
   $("prevQuestion").addEventListener("click",()=>{if(state.index>0){state.index-=1;renderQuestion()}});
   $("submitTest").addEventListener("click",()=>{if(confirm("क्या आप अपना टेस्ट submit करना चाहते हैं?"))finishTest()});
   $("exitTest").addEventListener("click",exitTest);
