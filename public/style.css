@@ -116,3 +116,9 @@ body.dark-mode{--bg:#0b1220;--card:#121e30;--ink:#e7eefb;--muted:#9aabc4;--line:
 
 /* Student roster and certificates */
 #studentNamesInput{width:100%;display:block;margin-top:6px;resize:vertical}#studentRosterCount{font-weight:700;padding:8px 0}#scoreboard .local-certificate{padding:7px 10px;font-size:12px;white-space:nowrap}#scoreboard .table-wrap{margin-top:8px}
+
+/* Student quiz navigation link */
+.top nav .student-quiz-link{display:inline-flex;align-items:center;text-decoration:none;font-size:13px;font-weight:600}
+.quick-link{display:block;color:inherit;text-decoration:none}
+.quick-link:hover{border-color:#b8cdfa;box-shadow:0 8px 20px #2864e812}
+@media(max-width:900px){.top{height:auto;min-height:76px;align-items:flex-start;gap:10px;padding-top:14px;padding-bottom:14px;flex-direction:column}.top nav{flex-wrap:wrap}.top nav .tab{font-size:11px;padding:8px 10px}}

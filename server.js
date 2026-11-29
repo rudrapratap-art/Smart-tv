@@ -7,6 +7,7 @@ const bot = require("./bot");
 const gemini = require("./lib/gemini");
 const { toDisplayState, broadcastClassroomState } = require("./lib/classroom-state");
 const crypto = require("crypto");
+const guestQuiz = require("./lib/guest-quiz");
 
 const app = express();
 const server = http.createServer(app);
@@ -50,6 +51,129 @@ app.get("/health", (req, res) => res.json({
   databaseConfigured: db.isConfigured(),
   telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN)
 }));
+
+// Public Guest Self-Practice API. Answers are never included in question-list responses.
+const guestRateLimits = new Map();
+function guestRateLimit(scope, limit, windowMs) {
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = scope + ":" + req.ip;
+    let entry = guestRateLimits.get(key);
+    if (!entry || entry.resetAt <= now) entry = { count: 0, resetAt: now + windowMs };
+    entry.count += 1;
+    guestRateLimits.set(key, entry);
+    if (guestRateLimits.size > 5000) {
+      for (const [storedKey, stored] of guestRateLimits) if (stored.resetAt <= now) guestRateLimits.delete(storedKey);
+    }
+    if (entry.count > limit) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil((entry.resetAt - now) / 1000))));
+      return res.status(429).json({ error: "बहुत अधिक requests हुई हैं। कृपया थोड़ी देर बाद प्रयास करें।" });
+    }
+    next();
+  };
+}
+const guestReadLimit = guestRateLimit("read", 40, 60 * 1000);
+const guestCheckLimit = guestRateLimit("check", 60, 60 * 1000);
+const guestSubmitLimit = guestRateLimit("submit", 12, 10 * 60 * 1000);
+
+app.get("/api/guest/catalog", guestReadLimit, async (req, res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({ error: "Question Bank अभी उपलब्ध नहीं है।" });
+    const questions = await db.getQuestions();
+    res.set("Cache-Control", "no-store");
+    res.json({ catalog: guestQuiz.buildCatalog(questions) });
+  } catch (error) {
+    console.error("Guest quiz catalog:", error.message);
+    res.status(500).json({ error: "Quiz subjects load नहीं हो सके।" });
+  }
+});
+
+app.get("/api/guest/questions", guestReadLimit, async (req, res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({ error: "Question Bank अभी उपलब्ध नहीं है।" });
+    const filters = {
+      cls: String(req.query.cls || "").trim(),
+      subject: String(req.query.subject || "").trim(),
+      chapter: String(req.query.chapter || "").trim()
+    };
+    if (Object.values(filters).some(value => !value)) {
+      return res.status(400).json({ error: "Class, Subject और Chapter चुनना जरूरी है।" });
+    }
+    const count = Math.max(1, Math.min(50, Number.parseInt(req.query.count, 10) || 10));
+    const allQuestions = await db.getQuestions();
+    const selected = guestQuiz.selectQuestions(allQuestions, filters, count);
+    if (!selected.availableCount) return res.status(404).json({ error: "इस चयन में अभी कोई उपयोगी MCQ उपलब्ध नहीं है।" });
+    res.set("Cache-Control", "no-store");
+    res.json({
+      questions: selected.questions.map(guestQuiz.toPublicQuestion),
+      availableCount: selected.availableCount,
+      selectedCount: selected.questions.length
+    });
+  } catch (error) {
+    console.error("Guest quiz questions:", error.message);
+    res.status(500).json({ error: "Questions load नहीं हो सके।" });
+  }
+});
+
+app.post("/api/guest/check", guestCheckLimit, async (req, res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({ error: "Question Bank अभी उपलब्ध नहीं है।" });
+    const input = req.body || {};
+    const questionId = String(input.questionId || "").slice(0, 100);
+    const selectedOption = Number(input.selectedOption);
+    const filters = {
+      cls: String(input.cls || "").trim(),
+      subject: String(input.subject || "").trim(),
+      chapter: String(input.chapter || "").trim()
+    };
+    if (!questionId || !Object.values(filters).every(Boolean) || !Number.isInteger(selectedOption) || selectedOption < 0 || selectedOption > 3) {
+      return res.status(400).json({ error: "Question या selected answer मान्य नहीं है।" });
+    }
+    const questions = await db.getQuestions();
+    const question = questions.find(item =>
+      String(item.id) === questionId &&
+      String(item.cls) === filters.cls &&
+      String(item.subject) === filters.subject &&
+      String(item.chapter) === filters.chapter &&
+      guestQuiz.isUsableQuestion(item)
+    );
+    if (!question) return res.status(404).json({ error: "Question नहीं मिला।" });
+    res.set("Cache-Control", "no-store");
+    res.json({
+      correct: selectedOption === Number(question.answer),
+      answer: Number(question.answer),
+      explain: String(question.explain || "")
+    });
+  } catch (error) {
+    console.error("Guest quiz answer check:", error.message);
+    res.status(500).json({ error: "Answer check नहीं हो सका।" });
+  }
+});
+
+app.post("/api/guest/submit", guestSubmitLimit, async (req, res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({ error: "Question Bank अभी उपलब्ध नहीं है।" });
+    const input = req.body || {};
+    const filters = {
+      cls: String(input.cls || "").trim(),
+      subject: String(input.subject || "").trim(),
+      chapter: String(input.chapter || "").trim()
+    };
+    if (!Object.values(filters).every(Boolean) || !Array.isArray(input.answers) || input.answers.length < 1 || input.answers.length > 50) {
+      return res.status(400).json({ error: "Test submission मान्य नहीं है।" });
+    }
+    const questions = await db.getQuestions();
+    const eligible = guestQuiz.filterQuestions(questions, filters);
+    const result = guestQuiz.gradeQuiz(eligible, input.answers);
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, result });
+  } catch (error) {
+    console.error("Guest quiz submission:", error.message);
+    const clientError = /answer|question|duplicate|option|invalid/i.test(error.message);
+    res.status(clientError ? 400 : 500).json({ error: clientError ? error.message : "Test result calculate नहीं हो सका।" });
+  }
+});
+
 
 app.get("/api/analytics", requireAdmin, async (req, res) => {
   try {

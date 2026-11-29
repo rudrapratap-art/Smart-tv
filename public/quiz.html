@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10254a">
+  <title>Student Self Practice | Smart Classroom</title>
+  <link rel="stylesheet" href="/quiz.css">
+  <script defer src="/quiz.js"></script>
+</head>
+<body>
+  <header class="quiz-header">
+    <a class="brand" href="/" aria-label="Smart Classroom home"><span class="brand-mark">SC</span><span><strong>Smart Classroom</strong><small>Student Practice Zone</small></span></a>
+    <a class="back-link" href="/">← Main Website</a>
+  </header>
+  <main class="shell">
+    <section class="welcome">
+      <div class="welcome-copy">
+        <span class="eyebrow">LEARN • PRACTICE • IMPROVE</span>
+        <h1>अपनी तैयारी को <em>परखें।</em></h1>
+        <p>बिना Login, बिना किसी की मदद के अपना टेस्ट दें और तुरंत अपनी तैयारी का स्तर जानें।</p>
+        <div class="welcome-points"><span>✓ Free practice</span><span>✓ Hindi + English</span><span>✓ Instant result</span></div>
+      </div>
+      <div class="welcome-art" aria-hidden="true"><div class="art-sheet"><span>YOUR NEXT GOAL</span><b>100%</b><i>Keep learning ✦</i></div><div class="art-orbit">✦</div></div>
+    </section>
+
+    <section class="setup-grid" id="setupPanel">
+      <div class="panel setup-panel">
+        <div class="panel-heading"><div><span class="eyebrow">START A NEW TEST</span><h2>अपना टेस्ट तैयार करें</h2><p>पहले अपनी जानकारी और टेस्ट चुनें।</p></div><span class="step-number">01</span></div>
+        <form id="setupForm">
+          <label class="field">विद्यार्थी का नाम<input id="studentName" maxlength="60" autocomplete="name" placeholder="अपना नाम लिखें" required></label>
+          <div class="field-grid">
+            <label class="field">कक्षा<select id="classSelect" required><option value="">कक्षा चुनें</option></select></label>
+            <label class="field">विषय<select id="subjectSelect" required disabled><option value="">पहले कक्षा चुनें</option></select></label>
+          </div>
+          <label class="field">अध्याय<select id="chapterSelect" required disabled><option value="">पहले विषय चुनें</option></select></label>
+          <div class="field">
+            <span class="field-label">टेस्ट का प्रकार</span>
+            <div class="mode-picker">
+              <label class="mode-option selected"><input type="radio" name="mode" value="practice" checked><span class="mode-icon">✎</span><span><b>Practice Mode</b><small>हर जवाब के बाद सही उत्तर देखें</small></span></label>
+              <label class="mode-option"><input type="radio" name="mode" value="exam"><span class="mode-icon">◷</span><span><b>Exam Mode</b><small>समय पूरा होने पर रिजल्ट</small></span></label>
+            </div>
+          </div>
+          <div class="field-grid">
+            <label class="field">प्रश्नों की संख्या<select id="countSelect"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>25</option><option>30</option><option>40</option><option>50</option></select></label>
+            <label class="field" id="durationField">समय<select id="durationSelect"><option value="10">10 मिनट</option><option value="15" selected>15 मिनट</option><option value="20">20 मिनट</option><option value="30">30 मिनट</option><option value="45">45 मिनट</option><option value="60">60 मिनट</option></select></label>
+          </div>
+          <p class="helper" id="availableInfo">Question Bank से अध्याय के प्रश्न उपलब्ध होंगे।</p>
+          <button class="primary-btn full-btn" id="startBtn" type="submit" disabled>टेस्ट शुरू करें <span>→</span></button>
+          <p class="error-text" id="setupError" role="alert"></p>
+        </form>
+      </div>
+      <aside class="panel side-panel">
+        <div class="side-icon">♧</div><h3>टेस्ट कैसे काम करेगा?</h3>
+        <ul><li><b>Practice:</b> जवाब check करें और explanation पढ़ें।</li><li><b>Exam:</b> सभी सवाल हल करें, फिर एक साथ submit करें।</li><li><b>Result:</b> Score, accuracy और गलत जवाब देखें।</li></ul>
+        <div class="privacy-note"><span>🔒</span><p><b>Guest Mode</b><br>Login या password नहीं चाहिए। आपकी टेस्ट हिस्ट्री इसी मोबाइल/ब्राउज़र में सेव होगी।</p></div>
+      </aside>
+    </section>
+
+    <section class="panel history-panel" id="historyPanel">
+      <div class="panel-heading"><div><span class="eyebrow">YOUR JOURNEY</span><h2>पिछले टेस्ट</h2><p>इस डिवाइस पर सेव किए गए हाल के रिजल्ट।</p></div><button class="text-btn" id="clearHistory" type="button">History साफ करें</button></div>
+      <div id="historyList" class="history-list"><p class="empty-state">अभी कोई टेस्ट नहीं दिया गया है।</p></div>
+    </section>
+
+    <section class="panel test-panel hidden" id="testPanel">
+      <div class="test-top"><div><span class="eyebrow" id="testModeLabel">PRACTICE MODE</span><h2 id="testTitle">Science Test</h2><p id="testSubtitle">Class 10 • Electricity</p></div><div class="timer-chip hidden" id="timerChip"><span>◷</span><b id="timerText">15:00</b></div></div>
+      <div class="progress-track"><span id="progressFill"></span></div>
+      <div class="question-meta"><span id="questionCounter">Question 1 of 10</span><span id="answeredCounter">0 answered</span></div>
+      <div class="question-card">
+        <div class="question-label">QUESTION <span id="questionNumber">01</span></div>
+        <h3 id="questionHi"></h3><p id="questionEn" class="question-en"></p>
+        <div id="optionsList" class="options-list"></div>
+        <div id="feedbackBox" class="feedback-box hidden" aria-live="polite"></div>
+      </div>
+      <div class="test-actions">
+        <button class="outline-btn" id="exitTest" type="button">छोड़ें</button>
+        <div class="action-right"><button class="outline-btn hidden" id="prevQuestion" type="button">← Previous</button><button class="primary-btn" id="checkAnswer" type="button">उत्तर जाँचें</button><button class="primary-btn hidden" id="nextQuestion" type="button">अगला प्रश्न →</button><button class="primary-btn hidden" id="submitTest" type="button">Test Submit करें</button></div>
+      </div>
+      <div class="question-nav hidden" id="questionNav"></div>
+    </section>
+
+    <section class="panel result-panel hidden" id="resultPanel">
+      <div class="result-head"><span class="eyebrow">TEST COMPLETED</span><div class="result-medal">★</div><h2 id="resultHeading">शानदार प्रयास!</h2><p id="resultSubtitle"></p></div>
+      <div class="score-circle" id="scoreCircle"><strong id="scorePercent">0%</strong><small>ACCURACY</small></div>
+      <div class="result-stats"><div><small>Total Questions</small><b id="resultTotal">0</b></div><div><small>Correct</small><b id="resultCorrect">0</b></div><div><small>Wrong</small><b id="resultWrong">0</b></div><div><small>Skipped</small><b id="resultSkipped">0</b></div></div>
+      <div class="result-actions"><button class="primary-btn" id="retryTest" type="button">फिर से टेस्ट दें ↻</button><button class="outline-btn" id="newTest" type="button">नया टेस्ट चुनें</button></div>
+      <div class="review-heading"><h3>Answer Review</h3><span>सही उत्तर और explanation</span></div>
+      <div id="reviewList" class="review-list"></div>
+    </section>
+    <footer>Smart Classroom • Learn something new every day.</footer>
+  </main>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>
