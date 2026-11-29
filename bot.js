@@ -110,10 +110,14 @@ async function sendQuizQuestion(chatId, room, run) {
     options: displayOptions, correct_answer: Number(q.answer), active: true
   });
   run.quizIds.push(quiz.id);
-  const keyboard = displayOptions.map((option, index) => [{
+  const answerButtons = displayOptions.map((option, index) => ({
     text: String.fromCharCode(65 + index),
     callback_data: "qz:" + quiz.id + ":" + index
-  }]);
+  }));
+  const keyboard = [];
+  for (let i = 0; i < answerButtons.length; i += 2) {
+    keyboard.push(answerButtons.slice(i, i + 2));
+  }
   const optionsText = displayOptions.map((option, index) =>
     "<b>" + String.fromCharCode(65 + index) + ".</b> " + escapeHtml(option)
   ).join("\n\n");
