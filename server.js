@@ -51,6 +51,59 @@ app.get("/health", (req, res) => res.json({
   telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN)
 }));
 
+app.get("/api/analytics", requireAdmin, async (req, res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
+    res.set("Cache-Control", "no-store");
+    const [quizzes, responses, questions] = await Promise.all([
+      db.getTelegramQuizHistory(),
+      db.getAllTelegramQuizResponses(),
+      db.getQuestions()
+    ]);
+    const questionById = new Map(questions.map(q => [String(q.id), q]));
+    const quizById = new Map(quizzes.map(q => [String(q.id), q]));
+    const students = new Map();
+    const quizStats = new Map();
+    for (const quiz of quizzes) quizStats.set(String(quiz.id), { id: quiz.id, room: quiz.room, question: quiz.question_text, created_at: quiz.created_at, attempts: 0, correct: 0 });
+    for (const response of responses) {
+      const quiz = quizById.get(String(response.quiz_id));
+      if (!quiz) continue;
+      const q = questionById.get(String(quiz.question_id));
+      const name = String(response.display_name || "Student").slice(0, 80);
+      const key = String(response.user_id);
+      const student = students.get(key) || { user_id: key, name, attempts: 0, correct: 0, last_seen: response.created_at || null, subjects: {} };
+      student.attempts += 1;
+      if (response.is_correct) student.correct += 1;
+      if (!student.last_seen || String(response.created_at || "") > String(student.last_seen)) student.last_seen = response.created_at;
+      const subject = String(q?.subject || "Unknown");
+      student.subjects[subject] ||= { attempts: 0, correct: 0 };
+      student.subjects[subject].attempts += 1;
+      if (response.is_correct) student.subjects[subject].correct += 1;
+      students.set(key, student);
+      const stat = quizStats.get(String(response.quiz_id));
+      stat.attempts += 1;
+      if (response.is_correct) stat.correct += 1;
+    }
+    const studentRows = [...students.values()].map(x => ({
+      ...x, accuracy: Math.round(x.correct / Math.max(1, x.attempts) * 100)
+    })).sort((a,b) => b.correct-a.correct || b.accuracy-a.accuracy || b.attempts-a.attempts);
+    const quizRows = [...quizStats.values()].map(x => ({
+      ...x, accuracy: Math.round(x.correct / Math.max(1, x.attempts) * 100)
+    }));
+    const totalAttempts = responses.length;
+    const correct = responses.filter(x => x.is_correct).length;
+    res.json({
+      ok: true,
+      summary: { students: studentRows.length, quizzes: quizzes.length, attempts: totalAttempts, correct, accuracy: Math.round(correct / Math.max(1, totalAttempts) * 100) },
+      students: studentRows,
+      quizzes: quizRows.slice(0, 100)
+    });
+  } catch (error) {
+    console.error("Analytics API:", error.message);
+    res.status(500).json({ error: "Unable to load quiz analytics" });
+  }
+});
+
 app.get("/api/questions", requireAdmin, async (req, res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
