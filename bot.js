@@ -124,6 +124,7 @@ async function sendQuizQuestion(chatId, room, run) {
   const quiz = await db.startTelegramQuiz({
     id: quizId, room, chat_id: String(chatId), message_id: null,
     question_id: String(q.id), question_text: questionText,
+    class_name: String(q.cls || ""), subject: String(q.subject || ""), chapter: String(q.chapter || ""),
     options: displayOptions, correct_answer: Number(q.answer), active: true
   });
   run.quizIds.push(quiz.id);
@@ -314,8 +315,8 @@ async function downloadPerformanceReport(chatId) {
     if (!quiz) continue;
     const q = questionById.get(String(quiz.question_id));
     records.push({
-      student: response.display_name || "Telegram Student", cls: q?.cls || "Unknown",
-      subject: q?.subject || "Unknown", chapter: q?.chapter || "Unknown",
+      student: response.display_name || "Telegram Student", cls: quiz.class_name || q?.cls || "Unknown",
+      subject: quiz.subject || q?.subject || "Unknown", chapter: quiz.chapter || q?.chapter || "Unknown",
       correct: response.is_correct === true, source: "Telegram Group Quiz"
     });
   }
