@@ -149,3 +149,21 @@ test("pagination does not stop early when Content-Range total is unknown", async
     global.fetch = originalFetch;
   }
 });
+
+
+test("closing a Telegram quiz deactivates only the requested active quiz", async () => {
+  const originalFetch = global.fetch;
+  let request;
+  global.fetch = async (url, options) => {
+    request = { url: String(url), method: options.method, body: options.body };
+    return new Response(null, { status: 204 });
+  };
+  try {
+    await db.closeTelegramQuiz("quiz-123");
+    assert.match(request.url, /telegram_quizzes\?id=eq\.quiz-123&active=eq\.true/);
+    assert.equal(request.method, "PATCH");
+    assert.deepEqual(JSON.parse(request.body), { active: false });
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
