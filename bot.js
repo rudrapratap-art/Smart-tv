@@ -666,7 +666,8 @@ async function generateFromAiFlow(chatId, messageId, session, count) {
     await reply(chatId, "⚠️ Question generation failed: " + escapeHtml(error.message), secondKeyboard);
   }
 }
-\nasync function getState(room, questions) {
+
+async function getState(room, questions) {
   const saved = await db.getClassroomState(room);
   return saved || { questions, index: 0, showAnswer: false, room, language: "both", progress: true };
 }
