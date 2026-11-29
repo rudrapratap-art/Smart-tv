@@ -96,7 +96,7 @@ create index if not exists classroom_student_scores_created_at_idx on public.cla
 create index if not exists classroom_student_scores_report_idx on public.classroom_student_scores (class_name, subject, chapter, student_name);
 alter table public.classroom_student_scores enable row level security;
 revoke all on public.classroom_student_scores from anon, authenticated;
-grant all on public.classroom_student_scores to service_role;
+grant select, insert, update, delete on public.classroom_student_scores to service_role;
 
 -- Database-side retention: runs daily even when the Render web service sleeps.
 create extension if not exists pg_cron with schema pg_catalog;
