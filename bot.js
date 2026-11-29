@@ -614,7 +614,13 @@ async function previewCsvDocument(message) {
 }
 
 
+const quizStartLocks = new Set();
+
 async function startTelegramGroupQuiz(chatId, room, io, language = "both") {
+  const lockKey = String(chatId);
+  if (quizStartLocks.has(lockKey)) throw new Error("Quiz पहले से शुरू हो रहा है। कृपया कुछ सेकंड रुकें।");
+  quizStartLocks.add(lockKey);
+  try {
   if (!db.isConfigured()) throw new Error("Quiz के लिए Supabase configuration जरूरी है।");
   const bank = await db.getQuestions();
   const saved = await getState(room, bank);
@@ -656,6 +662,9 @@ async function startTelegramGroupQuiz(chatId, room, io, language = "both") {
       "\n⏱️ हर सवाल: " + pqSeconds + " सेकंड" +
       (durationMinutes > 0 ? "\nकुल अवधि: " + durationMinutes + " मिनट" : "")
   });
+  } finally {
+    quizStartLocks.delete(lockKey);
+  }
 }
 
 async function handleUpdate(update, io) {
