@@ -114,6 +114,16 @@ app.get("/api/student-scores", requireAdmin, async (req, res) => {
     res.status(500).json({ error: "Unable to load student scores" });
   }
 });
+app.delete("/api/student-scores", requireAdmin, async (req, res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
+    res.json({ ok: true, deleted: await db.deleteAllClassroomStudentScores() });
+  } catch (error) {
+    console.error("Clear student scores API:", error.message);
+    res.status(500).json({ error: "Unable to clear student scores" });
+  }
+});
+
 app.post("/api/student-scores", requireAdmin, async (req, res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
