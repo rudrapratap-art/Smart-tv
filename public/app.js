@@ -398,10 +398,9 @@ if($("markWrong"))$("markWrong").onclick=()=>recordScore(false);
 if($("clearScores"))$("clearScores").onclick=async()=>{
  if(!confirm("Teacher Controller के सभी manual score records हटाएँ? Telegram Group Quiz responses अलग रहेंगे।"))return;
  const key=localStorage.getItem("sc_admin_key")||"";
- if(key){
-  try{const response=await fetch("/api/student-scores",{method:"DELETE",headers:{"X-Admin-Key":key}});const data=await response.json();if(!response.ok)throw new Error(data.error||"Cloud delete failed");}
-  catch(error){toast("Cloud records delete नहीं हुए: "+error.message);return}
- }
+ if(!key){toast("Cloud scores delete करने के लिए Settings में Admin Key सेव करें");return}
+ try{const response=await fetch("/api/student-scores",{method:"DELETE",headers:{"X-Admin-Key":key}});const data=await response.json();if(!response.ok)throw new Error(data.error||"Cloud delete failed");}
+ catch(error){toast("Cloud records delete नहीं हुए: "+error.message);return}
  scores=[];saveScores();updateReportFilters();toast("Manual score records cleared");
 };
 function updateReportFilters(){
