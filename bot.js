@@ -65,6 +65,25 @@ const pendingAiGenerations = new Map();
 const activeQuizRuns = new Map();
 const QUIZ_QUESTION_SECONDS = 30;
 
+async function persistQuizSession(chatId, run, phase = "asking") {
+  const metadata = {
+    phase,
+    language: run.language || "both",
+    quizTimePerQuestion: run.quizTimePerQuestion || QUIZ_QUESTION_SECONDS,
+    quizIds: Array.isArray(run.quizIds) ? run.quizIds : [],
+    durationDeadline: run.durationDeadline || null
+  };
+  await db.saveTelegramQuizSession({
+    chat_id: String(chatId),
+    room: run.room,
+    questions: run.questions,
+    current_index: run.index,
+    active: true,
+    // Keep recovery metadata in the existing text column: no DB migration required.
+    status: JSON.stringify(metadata)
+  });
+}
+
 async function showQuizStopKeyboard(chatId) {
   await telegram("sendMessage", {
     chat_id: chatId,
@@ -92,10 +111,7 @@ function getQuizOptions(options, language = "both") {
 async function sendQuizQuestion(chatId, room, run) {
   if (run.stopped || activeQuizRuns.get(String(chatId)) !== run) return;
   const q = run.questions[run.index];
-  await db.saveTelegramQuizSession({
-    chat_id: String(chatId), room, questions: run.questions,
-    current_index: run.index, active: true, status: "asking"
-  });
+  await persistQuizSession(chatId, run);
   const quizId = "qz_" + Date.now() + "_" + Math.floor(Math.random() * 1000000);
   const language = run.language || "both";
   const displayOptions = getQuizOptions(q.opts, language);
@@ -110,6 +126,7 @@ async function sendQuizQuestion(chatId, room, run) {
     options: displayOptions, correct_answer: Number(q.answer), active: true
   });
   run.quizIds.push(quiz.id);
+  await persistQuizSession(chatId, run);
   const answerButtons = displayOptions.map((option, index) => ({
     text: String.fromCharCode(65 + index),
     callback_data: "qz:" + quiz.id + ":" + index
@@ -622,7 +639,8 @@ async function startTelegramGroupQuiz(chatId, room, io, language = "both") {
     stopped: false, quizTimePerQuestion: pqSeconds, language
   };
   activeQuizRuns.set(String(chatId), run);
-  await db.saveTelegramQuizSession({ chat_id: String(chatId), room: quizRoom, questions: telegramQuestions, current_index: 0, active: true, status: "asking" });
+  run.durationDeadline = durationMinutes > 0 ? Date.now() + durationMinutes * 60 * 1000 : null;
+  await persistQuizSession(chatId, run);
   await showQuizStopKeyboard(chatId);
   if (durationMinutes > 0) {
     run.durationTimer = setTimeout(() => {
@@ -1163,22 +1181,38 @@ async function recoverActiveQuizRuns() {
     try {
       await db.stopTelegramQuiz(session.room);
       const settings = await getState(DEFAULT_ROOM, await db.getQuestions());
+      let metadata = {};
+      try {
+        metadata = session.status && String(session.status).startsWith("{")
+          ? JSON.parse(session.status)
+          : {};
+      } catch (error) {
+        console.error("Quiz recovery metadata parse:", error.message);
+      }
+      const durationDeadline = Number(metadata.durationDeadline) || null;
       const run = {
-        room: session.room, questions, index, quizIds: [],
+        room: session.room, questions, index,
+        quizIds: Array.isArray(metadata.quizIds) ? metadata.quizIds : [],
         timer: null, countdownTimer: null, revealTimer: null, durationTimer: null,
         stopped: false,
-        quizTimePerQuestion: Number(settings.telegramQuizTimePerQuestion || QUIZ_QUESTION_SECONDS)
+        language: ["hi", "en", "both"].includes(metadata.language) ? metadata.language : "both",
+        quizTimePerQuestion: Number(metadata.quizTimePerQuestion || settings.telegramQuizTimePerQuestion || QUIZ_QUESTION_SECONDS),
+        durationDeadline
       };
       activeQuizRuns.set(chatId, run);
-      const durationMinutes = Number(settings.telegramQuizDurationMinutes || 0);
-      if (durationMinutes > 0) {
+      const remainingDuration = durationDeadline ? Math.max(0, durationDeadline - Date.now()) : 0;
+      if (durationDeadline && remainingDuration <= 0) {
+        await finishQuizRun(chatId, session.room, run, true);
+        continue;
+      }
+      if (remainingDuration > 0) {
         run.durationTimer = setTimeout(() => {
           if (!run.stopped && activeQuizRuns.get(chatId) === run) {
             finishQuizRun(chatId, session.room, run, true).catch(error => console.error("Recovered quiz duration stop:", error.message));
           }
-        }, durationMinutes * 60 * 1000);
+        }, remainingDuration);
       }
-      await telegram("sendMessage", { chat_id: chatId, text: "🔄 <b>Bot restart के बाद Quiz फिर से शुरू हुआ है।</b> वर्तमान प्रश्न का timer 30 सेकंड से शुरू होगा।", parse_mode: "HTML" });
+      await telegram("sendMessage", { chat_id: chatId, text: "🔄 <b>Bot restart के बाद Quiz फिर से शुरू हुआ है।</b> वर्तमान प्रश्न का timer फिर से शुरू होगा।", parse_mode: "HTML" });
       await showQuizStopKeyboard(chatId);
       await sendQuizQuestion(chatId, session.room, run);
       console.log("Recovered Telegram quiz:", chatId, "question", index + 1);
