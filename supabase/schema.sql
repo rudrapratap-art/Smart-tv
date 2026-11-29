@@ -97,3 +97,39 @@ create index if not exists classroom_student_scores_report_idx on public.classro
 alter table public.classroom_student_scores enable row level security;
 revoke all on public.classroom_student_scores from anon, authenticated;
 grant all on public.classroom_student_scores to service_role;
+
+-- Database-side retention: runs daily even when the Render web service sleeps.
+create extension if not exists pg_cron with schema pg_catalog;
+grant usage on schema cron to postgres;
+grant all privileges on all tables in schema cron to postgres;
+
+create schema if not exists private;
+create or replace function private.cleanup_old_classroom_performance()
+returns void
+language plpgsql
+security invoker
+set search_path = pg_catalog, public
+as $$
+begin
+  delete from public.telegram_quiz_responses
+  where created_at < now() - interval '2 months';
+  delete from public.telegram_quizzes
+  where created_at < now() - interval '2 months';
+  delete from public.classroom_student_scores
+  where created_at < now() - interval '2 months';
+end;
+$$;
+revoke all on function private.cleanup_old_classroom_performance() from public, anon, authenticated, service_role;
+
+do $$
+declare existing_job record;
+begin
+  for existing_job in
+    select jobid from cron.job where jobname = 'smart-classroom-performance-retention'
+  loop
+    perform cron.unschedule(existing_job.jobid);
+  end loop;
+end;
+$$;
+select cron.schedule('smart-classroom-performance-retention', '0 3 * * *',
+  'select private.cleanup_old_classroom_performance();');
