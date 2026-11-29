@@ -254,7 +254,7 @@ async function finishQuizRun(chatId, room, run, stopped = false) {
     .slice(0,10);
   const rankingText = leaderboard.length
     ? "\n\n🏆 <b>Top Students</b>\n" + leaderboard.map((x,i) =>
-        (i+1) + ". " + escapeHtml(x.name) + " — <b>" + x.correct + "/" + run.questions.length + "</b>"
+        (i+1) + ". " + escapeHtml(x.name) + " — <b>" + x.correct + "/" + x.answered + "</b> (" + Math.round((x.correct / Math.max(1, x.answered)) * 100) + "%)"
       ).join("\n")
     : "\n\nअभी किसी विद्यार्थी ने उत्तर नहीं दिया।";
   await telegram("sendMessage", {
