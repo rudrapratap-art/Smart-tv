@@ -307,7 +307,7 @@ async function downloadPerformanceReport(chatId) {
   const questionById = new Map(questions.map(q => [String(q.id), q]));
   const quizById = new Map(quizzes.map(q => [String(q.id), q]));
   const records = manualScores.map(row => ({
-    student: row.student_name, cls: row.class_name, subject: row.subject, chapter: row.chapter,
+    student: row.student_name, studentKey: "manual:" + row.student_name, cls: row.class_name, subject: row.subject, chapter: row.chapter,
     correct: row.is_correct === true, source: "Teacher controller"
   }));
   for (const response of responses) {
@@ -315,7 +315,7 @@ async function downloadPerformanceReport(chatId) {
     if (!quiz) continue;
     const q = questionById.get(String(quiz.question_id));
     records.push({
-      student: response.display_name || "Telegram Student", cls: quiz.class_name || q?.cls || "Unknown",
+      student: response.display_name || "Telegram Student", studentKey: "telegram:" + response.user_id, cls: quiz.class_name || q?.cls || "Unknown",
       subject: quiz.subject || q?.subject || "Unknown", chapter: quiz.chapter || q?.chapter || "Unknown",
       correct: response.is_correct === true, source: "Telegram Group Quiz"
     });
@@ -323,7 +323,7 @@ async function downloadPerformanceReport(chatId) {
   if (!records.length) { await reply(chatId, "अभी कोई performance record उपलब्ध नहीं है।"); return; }
   const grouped = new Map();
   for (const row of records) {
-    const key = [row.student,row.cls,row.subject,row.chapter].join("\u001f");
+    const key = [row.studentKey,row.student,row.cls,row.subject,row.chapter].join("\u001f");
     const item = grouped.get(key) || { ...row, correctCount: 0, total: 0 };
     item.total++; if (row.correct) item.correctCount++;
     grouped.set(key,item);
