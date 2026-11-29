@@ -104,6 +104,40 @@ app.get("/api/analytics", requireAdmin, async (req, res) => {
   }
 });
 
+app.get("/api/student-scores", requireAdmin, async (req, res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
+    res.set("Cache-Control", "no-store");
+    res.json({ scores: await db.getClassroomStudentScores() });
+  } catch (error) {
+    console.error("Student scores API:", error.message);
+    res.status(500).json({ error: "Unable to load student scores" });
+  }
+});
+app.post("/api/student-scores", requireAdmin, async (req, res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
+    const input = req.body || {};
+    if (["student_name","class_name","subject","chapter"].some(k => !String(input[k] || "").trim())) {
+      return res.status(400).json({ error: "Student, Class, Subject और Chapter जरूरी हैं।" });
+    }
+    const score = {
+      id: String(input.id || crypto.randomUUID()).slice(0, 80),
+      student_name: String(input.student_name).trim().slice(0, 100),
+      class_name: String(input.class_name).trim().slice(0, 40),
+      subject: String(input.subject).trim().slice(0, 80),
+      chapter: String(input.chapter).trim().slice(0, 120),
+      question_text: String(input.question_text || "").slice(0, 2000),
+      is_correct: input.is_correct === true,
+      created_at: input.created_at && Number.isFinite(Date.parse(input.created_at)) ? new Date(input.created_at).toISOString() : new Date().toISOString()
+    };
+    res.status(201).json({ ok: true, score: await db.saveClassroomStudentScore(score) });
+  } catch (error) {
+    console.error("Save student score API:", error.message);
+    res.status(500).json({ error: "Unable to save student score" });
+  }
+});
+
 app.get("/api/questions", requireAdmin, async (req, res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
