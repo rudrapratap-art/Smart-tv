@@ -112,3 +112,7 @@ body.dark-mode{--bg:#0b1220;--card:#121e30;--ink:#e7eefb;--muted:#9aabc4;--line:
 #cloudStudentReports h3,#cloudQuizHistory h3{margin:18px 0 8px}
 #cloudStudentReports .secondary{padding:7px 10px;font-size:12px}
 @media(max-width:760px){.table-wrap{margin-left:-4px;width:calc(100% + 8px)}}
+
+
+/* Student roster and certificates */
+#studentNamesInput{width:100%;display:block;margin-top:6px;resize:vertical}#studentRosterCount{font-weight:700;padding:8px 0}#scoreboard .local-certificate{padding:7px 10px;font-size:12px;white-space:nowrap}#scoreboard .table-wrap{margin-top:8px}
