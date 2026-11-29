@@ -577,7 +577,7 @@ async function editAiFlowPrompt(chatId, messageId, text, replyMarkup) {
 }
 async function showAiClassSelection(chatId, messageId) {
   const catalog = await db.getSyllabusChapters();
-  const classes = [...new Set(catalog.map(row => normalizeAiClass(row.class_name)))].sort((a,b) => Number(a.replace(/\\D/g,"")) - Number(b.replace(/\\D/g,"")));
+  const classes = [...new Set(catalog.map(row => normalizeAiClass(row.class_name)))].sort((a,b) => Number(a.replace(/\D/g,"")) - Number(b.replace(/\D/g,"")));
   if (!classes.length) throw new Error("Syllabus chapter catalog खाली है।");
   const session = { stage: "class", classes, createdAt: Date.now() };
   aiGenerationFlows.set(String(chatId), session);
