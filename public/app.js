@@ -369,7 +369,7 @@ if($("removeStudent"))$("removeStudent").onclick=()=>{const name=$("studentName"
 async function recordScore(correct){
  const name=$("studentName")?.value.trim();if(!name){toast("पहले Student List से विद्यार्थी चुनें");return}
  const q=current();if(!q){toast("पहले एक question चुनें");return}
- const score={id:window.crypto?.randomUUID?crypto.randomUUID():"score_"+Date.now()+"_"+Math.random().toString(36).slice(2),name,correct,question:q.hi||q.en||"",class:q.cls||"",subject:q.subject||"",chapter:q.chapter||"",time:new Date().toISOString()};
+ const score={id:window.crypto?.randomUUID?crypto.randomUUID():"score_"+Date.now()+"_"+Math.random().toString(36).slice(2),name,correct,question:q.hi||q.en||"",class:q.cls||"Unknown",subject:q.subject||"Unknown",chapter:q.chapter||"Uncategorized",time:new Date().toISOString()};
  scores.push(score);saveScores();updateDashboardOverview();
  const key=localStorage.getItem("sc_admin_key")||"";
  if(!key){toast("Local save हुआ। Cloud/Telegram report के लिए Admin Key सेट करें");return}
