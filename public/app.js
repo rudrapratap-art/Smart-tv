@@ -331,7 +331,20 @@ $("displayLanguage").value=localStorage.getItem("sc_language")||"both";$("questi
 window.addEventListener("keydown",e=>{if(document.activeElement.matches("input,textarea,select"))return;if(e.key==="ArrowRight")move(1);if(e.key==="ArrowLeft")move(-1);if(e.key==="Enter"||e.key===" ") {showAnswer=!showAnswer;broadcast();}});
 renderList();renderController();bootstrapRemote();
 // Upgrade v2: CSV import/export and student performance
-let scores=loadJson("sc_scores",[]);
+const TWO_MONTHS_MS=60*24*60*60*1000;
+let scores=loadJson("sc_scores",[]).filter(x=>Date.parse(x.time||"")>=Date.now()-TWO_MONTHS_MS);
+localStorage.setItem("sc_scores",JSON.stringify(scores));
+async function loadCloudStudentScores(){
+ const key=localStorage.getItem("sc_admin_key")||"";if(!key)return;
+ try{
+  const response=await fetch("/api/student-scores",{headers:{"X-Admin-Key":key},cache:"no-store"});
+  if(!response.ok)return;
+  const data=await response.json(),merged=new Map(scores.map(x=>[String(x.id||""),x]));
+  (data.scores||[]).forEach(row=>merged.set(String(row.id),{id:row.id,name:row.student_name,correct:row.is_correct,question:row.question_text,class:row.class_name,subject:row.subject,chapter:row.chapter,time:row.created_at}));
+  scores=[...merged.values()].filter(x=>Date.parse(x.time||"")>=Date.now()-TWO_MONTHS_MS);
+  localStorage.setItem("sc_scores",JSON.stringify(scores));renderScores();
+ }catch(error){console.warn("Cloud student score load failed:",error.message)}
+}
 function updateDashboardOverview(){
  const classes=new Set(questions.map(q=>String(q.cls||"").trim()).filter(Boolean));
  const correct=scores.filter(x=>x.correct).length;
@@ -345,32 +358,69 @@ function updateDashboardOverview(){
 }
 function saveScores(){localStorage.setItem("sc_scores",JSON.stringify(scores));renderScores()}
 function renderScores(){
- const period=$("scorePeriod")?.value||"all";const cutoff=period==="all"?0:Date.now()-Number(period)*86400000;const visible=scores.filter(x=>!cutoff||!Number.isFinite(Date.parse(x.time||""))||Date.parse(x.time)>=cutoff);
- const correct=visible.filter(x=>x.correct).length, wrong=visible.length-correct;
+ const period=$("scorePeriod")?.value||"all",cutoff=period==="all"?0:Date.now()-Number(period)*86400000;
+ const cls=$("reportClass")?.value||"all",subject=$("reportSubject")?.value||"all",chapter=$("reportChapter")?.value||"all";
+ const visible=scores.filter(x=>(!cutoff||Date.parse(x.time||"")>=cutoff)&&(cls==="all"||x.class===cls)&&(subject==="all"||x.subject===subject)&&(chapter==="all"||x.chapter===chapter));
+ const correct=visible.filter(x=>x.correct).length,wrong=visible.length-correct;
  if($("attemptCount"))$("attemptCount").textContent=visible.length;
  if($("correctCount"))$("correctCount").textContent=correct;
  if($("wrongCount"))$("wrongCount").textContent=wrong;
  if($("accuracyCount"))$("accuracyCount").textContent=(visible.length?Math.round(correct/visible.length*100):0)+"%";
- const grouped={};visible.forEach(x=>{let k=x.name||"Unnamed";grouped[k]??={correct:0,wrong:0};grouped[k][x.correct?"correct":"wrong"]++});
- if($("scoreboard"))$("scoreboard").innerHTML=Object.keys(grouped).length?'<div class="table-wrap"><table><thead><tr><th>Student</th><th>Correct</th><th>Incorrect</th><th>Score</th><th>Certificate</th></tr></thead><tbody>'+Object.entries(grouped).map(([n,v])=>'<tr><td>'+esc(n)+'</td><td>'+v.correct+'</td><td>'+v.wrong+'</td><td><b>'+v.correct+'</b></td><td><button class="secondary local-certificate" data-student="'+esc(n)+'">Print / PDF</button></td></tr>').join("")+'</tbody></table></div>':"<p class='muted'>अभी कोई score दर्ज नहीं है। Controller में विद्यार्थी चुनकर सही या गलत जवाब दर्ज करें।</p>";
+ const grouped={};visible.forEach(x=>{const k=x.name||"Unnamed";grouped[k]??={correct:0,wrong:0,total:0};grouped[k][x.correct?"correct":"wrong"]++;grouped[k].total++});
+ if($("scoreboard"))$("scoreboard").innerHTML=Object.keys(grouped).length?'<div class="table-wrap"><table><thead><tr><th>Student</th><th>Correct</th><th>Incorrect</th><th>Accuracy</th><th>Certificate</th></tr></thead><tbody>'+Object.entries(grouped).map(([n,v])=>'<tr><td>'+esc(n)+'</td><td>'+v.correct+'</td><td>'+v.wrong+'</td><td>'+Math.round(v.correct/Math.max(1,v.total)*100)+'%</td><td><button class="secondary local-certificate" data-student="'+esc(n)+'">Print / PDF</button></td></tr>').join("")+'</tbody></table></div>':"<p class='muted'>इस Class / Subject / Chapter में अभी कोई score नहीं है।</p>";
  const bySubject={};visible.forEach(x=>{const key=x.subject||"Uncategorized";bySubject[key]??={correct:0,total:0};bySubject[key].total++;if(x.correct)bySubject[key].correct++});
  if($("subjectPerformance"))$("subjectPerformance").innerHTML=Object.entries(bySubject).map(([name,v])=>"<p>"+esc(name)+" — <b>"+Math.round(v.correct/v.total*100)+"%</b> <small>("+v.correct+"/"+v.total+")</small></p>").join("")||"<p class=\"muted\">No subject data yet.</p>";
  updateDashboardOverview();
 }
 let studentRoster=loadJson("sc_student_roster",[]).map(x=>String(x||"").trim()).filter(Boolean);
+if(Number(localStorage.getItem("sc_student_roster_saved_at")||0)&&Date.now()-Number(localStorage.getItem("sc_student_roster_saved_at"))>TWO_MONTHS_MS){studentRoster=[];localStorage.removeItem("sc_student_roster");}
 function renderStudentRoster(){const select=$("studentName");if(!select)return;const selected=select.value;select.innerHTML="<option value=\"\">Select Student</option>"+studentRoster.map(name=>"<option value=\""+esc(name)+"\">"+esc(name)+"</option>").join("");if(studentRoster.includes(selected))select.value=selected;if($("studentRosterCount"))$("studentRosterCount").textContent=studentRoster.length+" students added";}
-function addStudents(){const raw=$("studentNamesInput")?.value||"";const names=raw.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean);const known=new Set(studentRoster.map(x=>x.toLocaleLowerCase()));const added=names.filter(name=>{const key=name.toLocaleLowerCase();if(known.has(key))return false;known.add(key);return true});studentRoster.push(...added);localStorage.setItem("sc_student_roster",JSON.stringify(studentRoster));renderStudentRoster();$("studentNamesInput").value="";toast(added.length?added.length+" students added":"नया नाम नहीं मिला / नाम पहले से मौजूद हैं");}
+function addStudents(){const raw=$("studentNamesInput")?.value||"";const names=raw.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean);const known=new Set(studentRoster.map(x=>x.toLocaleLowerCase()));const added=names.filter(name=>{const key=name.toLocaleLowerCase();if(known.has(key))return false;known.add(key);return true});studentRoster.push(...added);localStorage.setItem("sc_student_roster",JSON.stringify(studentRoster));localStorage.setItem("sc_student_roster_saved_at",String(Date.now()));renderStudentRoster();$("studentNamesInput").value="";toast(added.length?added.length+" students added":"नया नाम नहीं मिला / नाम पहले से मौजूद हैं");}
 if($("addStudents"))$("addStudents").onclick=addStudents;
-if($("removeStudent"))$("removeStudent").onclick=()=>{const name=$("studentName").value;if(!name){toast("पहले विद्यार्थी चुनें");return}if(!confirm(name+" को Student List से हटाएँ? पुराने score सुरक्षित रहेंगे।"))return;studentRoster=studentRoster.filter(x=>x!==name);localStorage.setItem("sc_student_roster",JSON.stringify(studentRoster));renderStudentRoster();toast("Student removed from list")};
-function recordScore(correct){const name=$("studentName")?.value.trim();if(!name){toast("पहले Student List से विद्यार्थी चुनें");return}const q=current();scores.push({name,correct,question:q?.hi||"",class:q?.cls||"",subject:q?.subject||"",time:new Date().toISOString()});saveScores();updateDashboardOverview();toast(correct?"सही जवाब दर्ज हुआ (+1)":"गलत जवाब दर्ज हुआ")}
-function printLocalStudentCertificate(name){const records=scores.filter(x=>x.name===name);if(!records.length){toast("इस विद्यार्थी का कोई score record नहीं है");return}const correct=records.filter(x=>x.correct).length;const accuracy=Math.round(correct/records.length*100);const popup=window.open("","_blank","width=900,height=700");if(!popup){toast("Certificate popup blocked — browser में pop-ups allow करें");return}const date=new Date().toLocaleDateString();popup.document.write("<!doctype html><html><head><meta charset=\"utf-8\"><title>Smart Classroom Certificate</title><style>body{font-family:Georgia,serif;background:#f4f4f4;padding:35px}.certificate{background:white;border:12px double #243b53;padding:50px;text-align:center;max-width:850px;margin:auto}.name{font-size:42px;margin:28px 0;color:#17324d}.score{font-size:25px;margin:24px}.footer{margin-top:55px;display:flex;justify-content:space-between}button{padding:12px 24px;margin:18px}@media print{button{display:none}body{background:white;padding:0}.certificate{border-color:#111}}</style></head><body><button onclick=\"window.print()\">Print / Save as PDF</button><div class=\"certificate\"><h1>SMART CLASSROOM</h1><h2>Certificate of Achievement</h2><p>This certificate is proudly presented to</p><div class=\"name\">"+esc(name)+"</div><p>For participation and achievement in Smart Classroom quizzes.</p><div class=\"score\">"+correct+" correct answers · "+accuracy+"% accuracy</div><p>Based on "+records.length+" recorded answers</p><div class=\"footer\"><span>Date: "+date+"</span><span>Teacher / School</span></div></div></body></html>");popup.document.close()}
+if($("removeStudent"))$("removeStudent").onclick=()=>{const name=$("studentName").value;if(!name){toast("पहले विद्यार्थी चुनें");return}if(!confirm(name+" को Student List से हटाएँ? पुराने score सुरक्षित रहेंगे।"))return;studentRoster=studentRoster.filter(x=>x!==name);localStorage.setItem("sc_student_roster",JSON.stringify(studentRoster));localStorage.setItem("sc_student_roster_saved_at",String(Date.now()));renderStudentRoster();toast("Student removed from list")};
+async function recordScore(correct){
+ const name=$("studentName")?.value.trim();if(!name){toast("पहले Student List से विद्यार्थी चुनें");return}
+ const q=current();if(!q){toast("पहले एक question चुनें");return}
+ const score={id:window.crypto?.randomUUID?crypto.randomUUID():"score_"+Date.now()+"_"+Math.random().toString(36).slice(2),name,correct,question:q.hi||q.en||"",class:q.cls||"",subject:q.subject||"",chapter:q.chapter||"",time:new Date().toISOString()};
+ scores.push(score);saveScores();updateDashboardOverview();
+ const key=localStorage.getItem("sc_admin_key")||"";
+ if(!key){toast("Local save हुआ। Cloud/Telegram report के लिए Admin Key सेट करें");return}
+ try{
+  const response=await fetch("/api/student-scores",{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Key":key},body:JSON.stringify({id:score.id,student_name:name,class_name:score.class,subject:score.subject,chapter:score.chapter,question_text:score.question,is_correct:correct,created_at:score.time})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"Cloud save failed");
+  toast(correct?"सही जवाब दर्ज और Cloud में save हुआ":"गलत जवाब दर्ज और Cloud में save हुआ");
+ }catch(error){console.error("Cloud score save:",error);toast("Local save हुआ, Cloud save failed: "+error.message)}
+}
+function printLocalStudentCertificate(name){
+ const cls=$("reportClass")?.value||"all",subject=$("reportSubject")?.value||"all",chapter=$("reportChapter")?.value||"all";
+ if(cls==="all"||subject==="all"||chapter==="all"){toast("Certificate के लिए Class, Subject और Chapter चुनें");return}
+ const records=scores.filter(x=>x.name===name&&x.class===cls&&x.subject===subject&&x.chapter===chapter);
+ if(!records.length){toast("इस chapter में विद्यार्थी का score नहीं है");return}
+ const correct=records.filter(x=>x.correct).length,accuracy=Math.round(correct/records.length*100);
+ if(accuracy<40){toast("Certificate के लिए कम-से-कम 40% accuracy जरूरी है");return}
+ const popup=window.open("","_blank","width=900,height=700");if(!popup){toast("Certificate popup blocked — browser में pop-ups allow करें");return}
+ const date=new Date().toLocaleDateString();
+ popup.document.write("<!doctype html><html><head><meta charset=\"utf-8\"><title>Smart Classroom Certificate</title><style>body{font-family:Georgia,serif;background:#f4f4f4;padding:35px}.certificate{background:white;border:12px double #243b53;padding:50px;text-align:center;max-width:850px;margin:auto}.name{font-size:42px;margin:28px 0;color:#17324d}.score{font-size:25px;margin:24px}.footer{margin-top:55px;display:flex;justify-content:space-between}button{padding:12px 24px;margin:18px}@media print{button{display:none}body{background:white;padding:0}.certificate{border-color:#111}}</style></head><body><button onclick=\"window.print()\">Print / Save as PDF</button><div class=\"certificate\"><h1>SMART CLASSROOM</h1><h2>Certificate of Achievement</h2><p>This certificate is proudly presented to</p><div class=\"name\">"+esc(name)+"</div><p>For achievement in chapter-wise assessment.</p><p>"+esc(cls)+" · "+esc(subject)+" · "+esc(chapter)+"</p><div class=\"score\">"+correct+" / "+records.length+" correct · "+accuracy+"% accuracy</div><div class=\"footer\"><span>Date: "+date+"</span><span><div style=\"font-family:cursive;font-size:28px\">Rudra Pratap Kumar</div>Teacher / Smart Classroom</span></div></div></body></html>");
+ popup.document.close();
+}
 if($("scoreboard"))$("scoreboard").addEventListener("click",event=>{const button=event.target.closest(".local-certificate");if(button)printLocalStudentCertificate(button.dataset.student)});
 renderStudentRoster();
 if($("markCorrect"))$("markCorrect").onclick=()=>recordScore(true);
 if($("markWrong"))$("markWrong").onclick=()=>recordScore(false);
 if($("clearScores"))$("clearScores").onclick=()=>{if(confirm("सभी score records हटाएँ?")){scores=[];saveScores();toast("Score records cleared")}};
+function updateReportFilters(){
+ const cls=$("reportClass"),sub=$("reportSubject"),chap=$("reportChapter");if(!cls||!sub||!chap)return;
+ const oldClass=cls.value,oldSub=sub.value,oldChap=chap.value;
+ const classes=[...new Set([...questions.map(q=>q.cls),...scores.map(x=>x.class)].filter(Boolean))].sort();
+ cls.innerHTML='<option value="all">All Classes</option>'+classes.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("");cls.value=classes.includes(oldClass)?oldClass:"all";
+ const subjects=[...new Set([...questions.filter(q=>cls.value==="all"||q.cls===cls.value).map(q=>q.subject),...scores.filter(x=>cls.value==="all"||x.class===cls.value).map(x=>x.subject)].filter(Boolean))].sort();
+ sub.innerHTML='<option value="all">All Subjects</option>'+subjects.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("");sub.value=subjects.includes(oldSub)?oldSub:"all";
+ const chapters=[...new Set([...questions.filter(q=>(cls.value==="all"||q.cls===cls.value)&&(sub.value==="all"||q.subject===sub.value)).map(q=>q.chapter),...scores.filter(x=>(cls.value==="all"||x.class===cls.value)&&(sub.value==="all"||x.subject===sub.value)).map(x=>x.chapter)].filter(Boolean))].sort();
+ chap.innerHTML='<option value="all">All Chapters</option>'+chapters.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("");chap.value=chapters.includes(oldChap)?oldChap:"all";
+}
+["reportClass","reportSubject","reportChapter"].forEach(id=>{if($(id))$(id).onchange=()=>{if(id==="reportClass"){$("reportSubject").value="all";$("reportChapter").value="all"}if(id==="reportSubject")$("reportChapter").value="all";updateReportFilters();renderScores()}});
 if($("scorePeriod"))$("scorePeriod").onchange=renderScores;
-if($("exportScores"))$("exportScores").onclick=()=>{const period=$("scorePeriod")?.value||"all";const cutoff=period==="all"?0:Date.now()-Number(period)*86400000;const report=scores.filter(x=>!cutoff||!Number.isFinite(Date.parse(x.time||""))||Date.parse(x.time)>=cutoff);const rows=[["Student","Correct","Question","Class","Subject","Time"],...report.map(x=>[x.name,x.correct?"Yes":"No",x.question,x.class,x.subject,x.time])];const csv=rows.map(r=>r.map(csvCell).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download="smart-classroom-performance.csv";link.click();URL.revokeObjectURL(url)};
+if($("exportScores"))$("exportScores").onclick=()=>{const period=$("scorePeriod")?.value||"all";const cutoff=period==="all"?0:Date.now()-Number(period)*86400000;const report=scores.filter(x=>!cutoff||!Number.isFinite(Date.parse(x.time||""))||Date.parse(x.time)>=cutoff);const rows=[["Student","Correct","Question","Class","Subject","Chapter","Time"],...report.map(x=>[x.name,x.correct?"Yes":"No",x.question,x.class,x.subject,x.chapter,x.time])];const csv=rows.map(r=>r.map(csvCell).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download="smart-classroom-performance.csv";link.click();URL.revokeObjectURL(url)};
 function csvCell(v){return '"'+String(v??"").replace(/"/g,'""')+'"'}
 if($("exportCsv"))$("exportCsv").onclick=()=>{
  const header=["class","subject","chapter","hi","en","A","B","C","D","answer","explain"];
@@ -426,6 +476,8 @@ if($("importCsv"))$("importCsv").onchange=async e=>{
 };
 renderScores();
 updateDashboardOverview();
+updateReportFilters();
+loadCloudStudentScores();
 
 /* OpenRouter AI question generator */
 let aiGeneratedQuestions = [];
