@@ -134,7 +134,7 @@ async function loadCloudAnalytics(){
   $("cloudAttempts").textContent=data.summary.attempts;
   $("cloudAccuracy").textContent=data.summary.accuracy+"%";
   $("cloudStudentReports").innerHTML=data.students.length
-   ? "<h3>Individual Student Reports</h3><div class='table-wrap'><table><thead><tr><th>Student</th><th>Answers</th><th>Correct</th><th>Accuracy</th></tr></thead><tbody>"+data.students.map((student,i)=>"<tr><td>"+esc(student.name)+"</td><td>"+student.attempts+"</td><td>"+student.correct+"</td><td>"+student.accuracy+"%</td><td><button class='secondary cloud-certificate' data-student-index='"+i+"'>Print</button></td></tr>").join("")+"</tbody></table></div>"
+   ? "<h3>Individual Student Reports</h3><div class='table-wrap'><table><thead><tr><th>Student</th><th>Answers</th><th>Correct</th><th>Accuracy</th></tr></thead><tbody>"+data.students.map(student=>"<tr><td>"+esc(student.name)+"</td><td>"+student.attempts+"</td><td>"+student.correct+"</td><td>"+student.accuracy+"%</td></tr>").join("")+"</tbody></table></div>"
    : "<p class='muted'>अभी Telegram Group Quiz के कोई student answers उपलब्ध नहीं हैं।</p>";
   $("cloudQuizHistory").innerHTML=data.quizzes.length
    ? "<h3 style='margin-top:20px'>Recent Quiz History</h3><div class='table-wrap'><table><thead><tr><th>Date</th><th>Question</th><th>Answers</th><th>Accuracy</th></tr></thead><tbody>"+data.quizzes.map(q=>"<tr><td>"+esc(q.created_at?new Date(q.created_at).toLocaleString():"—")+"</td><td>"+esc(q.question||"Quiz question").slice(0,180)+"</td><td>"+q.attempts+"</td><td>"+q.accuracy+"%</td></tr>").join("")+"</tbody></table></div>"
