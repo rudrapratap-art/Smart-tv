@@ -868,6 +868,10 @@ async function handleUpdate(update, io) {
     const chatId = callback.message?.chat?.id;
     const senderId = String(callback.from?.id || "");
     if (String(callback.data || "").startsWith("aig:")) {
+      if (!isAuthorizedAdmin(senderId)) {
+        await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Unauthorized", show_alert: true });
+        return;
+      }
       const session = aiGenerationFlows.get(String(chatId));
       if (!session || Date.now() - session.createdAt > 15 * 60 * 1000) {
         aiGenerationFlows.delete(String(chatId));
