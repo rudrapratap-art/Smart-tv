@@ -165,7 +165,7 @@ async function sendQuizQuestion(chatId, room, run) {
       const correctIndex = Number(q.answer);
       const correctOption = displayOptions?.[correctIndex] || "";
       const correctLetter = ["A", "B", "C", "D"][correctIndex] || "—";
-      const correctCount = responses.filter(item => item.is_correct).length;
+      const correctCount = responses ? responses.filter(item => item.is_correct).length : 0;
       const revealText = run.messageText +
         "\n\n⏰ <b>समय समाप्त! अब सही उत्तर देखें</b>" +
         "\n✅ <b>सही उत्तर: " + correctLetter + ". " + escapeHtml(correctOption) + "</b>" +
@@ -677,7 +677,13 @@ async function handleUpdate(update, io) {
           show_alert: false
         });
         // Refresh the shared group message with a live response count.
-        const responses = await db.getTelegramQuizResponses(quizId);
+        let responseCount = null;
+        try {
+          responseCount = (await db.getTelegramQuizResponses(quizId)).length;
+        } catch (countError) {
+          console.error("Quiz response count refresh:", countError.message);
+        }
+        if (responseCount !== null) {
         const baseText = String(callback.message?.text || "").replace(/\n+📊 जवाब मिले: \d+$/, "");
         await telegram("editMessageText", {
           chat_id: chatId,
@@ -686,6 +692,7 @@ async function handleUpdate(update, io) {
           parse_mode: "HTML",
           reply_markup: callback.message.reply_markup
         });
+        }
       } catch (error) {        console.error("Quiz response:", error.message);
         await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "उत्तर सेव नहीं हुआ। फिर कोशिश करें।", show_alert: true });
       }
