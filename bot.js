@@ -155,7 +155,9 @@ async function sendQuizQuestion(chatId, room, run) {
     if (run.stopped || activeQuizRuns.get(String(chatId)) !== run) return;
     try {
       if (run.countdownTimer) clearInterval(run.countdownTimer);
-  if (run.revealTimer) clearTimeout(run.revealTimer);
+      if (run.revealTimer) clearTimeout(run.revealTimer);
+      // Close this question before reading results so late callbacks are rejected.
+      await db.closeTelegramQuiz(quiz.id);
       let responses = null;
       try {
         responses = await db.getTelegramQuizResponses(quiz.id);
@@ -688,7 +690,7 @@ async function handleUpdate(update, io) {
         await telegram("editMessageText", {
           chat_id: chatId,
           message_id: callback.message.message_id,
-          text: baseText + "\n\n📊 जवाब मिले: " + responses.length,
+          text: baseText + "\n\n📊 जवाब मिले: " + responseCount,
           parse_mode: "HTML",
           reply_markup: callback.message.reply_markup
         });
