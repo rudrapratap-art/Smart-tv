@@ -395,7 +395,15 @@ if($("scoreboard"))$("scoreboard").addEventListener("click",event=>{const button
 renderStudentRoster();
 if($("markCorrect"))$("markCorrect").onclick=()=>recordScore(true);
 if($("markWrong"))$("markWrong").onclick=()=>recordScore(false);
-if($("clearScores"))$("clearScores").onclick=()=>{if(confirm("सभी score records हटाएँ?")){scores=[];saveScores();toast("Score records cleared")}};
+if($("clearScores"))$("clearScores").onclick=async()=>{
+ if(!confirm("Teacher Controller के सभी manual score records हटाएँ? Telegram Group Quiz responses अलग रहेंगे।"))return;
+ const key=localStorage.getItem("sc_admin_key")||"";
+ if(key){
+  try{const response=await fetch("/api/student-scores",{method:"DELETE",headers:{"X-Admin-Key":key}});const data=await response.json();if(!response.ok)throw new Error(data.error||"Cloud delete failed");}
+  catch(error){toast("Cloud records delete नहीं हुए: "+error.message);return}
+ }
+ scores=[];saveScores();updateReportFilters();toast("Manual score records cleared");
+};
 function updateReportFilters(){
  const cls=$("reportClass"),sub=$("reportSubject"),chap=$("reportChapter");if(!cls||!sub||!chap)return;
  const oldClass=cls.value,oldSub=sub.value,oldChap=chap.value;
