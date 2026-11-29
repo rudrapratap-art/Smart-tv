@@ -527,12 +527,12 @@ async function showChapterSelection(chatId, questions, filter) {
 
 
 function normalizeAiClass(value) {
-  const match = String(value || "").trim().match(/(?:class\\s*)?(\\d{1,2})/i);
+  const match = String(value || "").trim().match(/(?:class\s*)?(\d{1,2})/i);
   return match ? "Class " + Number(match[1]) : String(value || "").trim();
 }
 function normalizeAiChapter(value) {
   return String(value || "").toLowerCase().normalize("NFKD")
-    .replace(/[–—-]/g, " ").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+    .replace(/[–—-]/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
 const AI_CHAPTER_ALIASES = [
   { cls: "Class 10", canonical: "Life Processes", aliases: ["Biological Processes"] },
@@ -582,7 +582,7 @@ async function showAiClassSelection(chatId, messageId) {
   const session = { stage: "class", classes, createdAt: Date.now() };
   aiGenerationFlows.set(String(chatId), session);
   await editAiFlowPrompt(chatId, messageId,
-    "✨ <b>AI Question Generator</b>\\nपहले Class चुनें:", aiFlowKeyboard(classes, "class", x => "🎓 " + x));
+    "✨ <b>AI Question Generator</b>\nपहले Class चुनें:", aiFlowKeyboard(classes, "class", x => "🎓 " + x));
 }
 async function showAiSubjectSelection(chatId, messageId, session) {
   const catalog = await db.getSyllabusChapters(session.cls);
@@ -590,7 +590,7 @@ async function showAiSubjectSelection(chatId, messageId, session) {
   session.stage = "subject"; session.subjects = subjects;
   aiGenerationFlows.set(String(chatId), session);
   await editAiFlowPrompt(chatId, messageId,
-    "🎓 <b>" + escapeHtml(session.cls) + "</b>\\nअब Subject चुनें:", aiFlowKeyboard(subjects, "subject", x => "📘 " + x));
+    "🎓 <b>" + escapeHtml(session.cls) + "</b>\nअब Subject चुनें:", aiFlowKeyboard(subjects, "subject", x => "📘 " + x));
 }
 async function showAiChapterSelection(chatId, messageId, session) {
   const [catalog, bank] = await Promise.all([
@@ -602,13 +602,13 @@ async function showAiChapterSelection(chatId, messageId, session) {
   aiGenerationFlows.set(String(chatId), session);
   if (!available.length) {
     await editAiFlowPrompt(chatId, messageId,
-      "📖 <b>" + escapeHtml(session.cls + " / " + session.subject) + "</b>\\nइस class के सभी " + catalog.length +
-      " chapters में पहले से questions मौजूद हैं। इसलिए कोई chapter दोबारा generate नहीं किया गया।\\n\\nकिसी दूसरे Class को चुनने के लिए नीचे Back दबाएँ।",
+      "📖 <b>" + escapeHtml(session.cls + " / " + session.subject) + "</b>\nइस class के सभी " + catalog.length +
+      " chapters में पहले से questions मौजूद हैं। इसलिए कोई chapter दोबारा generate नहीं किया गया।\n\nकिसी दूसरे Class को चुनने के लिए नीचे Back दबाएँ।",
       { inline_keyboard: [[{ text: "⬅️ Back", callback_data: "aig:back" }]] });
     return;
   }
-  const title = "📖 <b>" + escapeHtml(session.cls + " / " + session.subject) + "</b>\\nQuestion generate करने के लिए खाली Chapter चुनें:";
-  const note = skipped.length ? "\\n<em>" + skipped.length + " chapters पहले से questions होने के कारण skip किए गए।</em>" : "";
+  const title = "📖 <b>" + escapeHtml(session.cls + " / " + session.subject) + "</b>\nQuestion generate करने के लिए खाली Chapter चुनें:";
+  const note = skipped.length ? "\n<em>" + skipped.length + " chapters पहले से questions होने के कारण skip किए गए।</em>" : "";
   await editAiFlowPrompt(chatId, messageId, title + note,
     aiFlowKeyboard(available, "chapter", row => row.chapter_number + ". " + row.chapter));
 }
@@ -616,7 +616,7 @@ async function showAiCountSelection(chatId, messageId, session) {
   session.stage = "count"; session.counts = [10, 25, 50];
   aiGenerationFlows.set(String(chatId), session);
   await editAiFlowPrompt(chatId, messageId,
-    "📚 <b>" + escapeHtml(session.chapter.chapter) + "</b>\\nकितने MCQ generate करने हैं?\\nDefault: Medium difficulty · Hindi + English",
+    "📚 <b>" + escapeHtml(session.chapter.chapter) + "</b>\nकितने MCQ generate करने हैं?\nDefault: Medium difficulty · Hindi + English",
     aiFlowKeyboard(session.counts, "count", count => "📝 " + count + " Questions"));
 }
 async function createAiPreview(chatId, generated, cls, subject, chapter) {
@@ -625,16 +625,16 @@ async function createAiPreview(chatId, generated, cls, subject, chapter) {
     questions: generated, cls, subject, chapter, createdAt: Date.now()
   });
   const preview = generated.slice(0, 5).map((q,i) =>
-    (i+1) + ". <b>" + escapeHtml(q.hi || q.en) + "</b>\\n" +
-    (Array.isArray(q.opts) ? q.opts : []).map((o,j) => String.fromCharCode(65+j) + ". " + escapeHtml(o)).join("\\n") +
-    "\\nAnswer: <b>" + (["A","B","C","D"][Number(q.answer)] || "—") + "</b>"
-  ).join("\\n\\n");
+    (i+1) + ". <b>" + escapeHtml(q.hi || q.en) + "</b>\n" +
+    (Array.isArray(q.opts) ? q.opts : []).map((o,j) => String.fromCharCode(65+j) + ". " + escapeHtml(o)).join("\n") +
+    "\nAnswer: <b>" + (["A","B","C","D"][Number(q.answer)] || "—") + "</b>"
+  ).join("\n\n");
   await telegram("sendMessage", {
     chat_id: chatId,
-    text: "✨ <b>OpenRouter AI Preview</b>\\n\\n🎓 " + escapeHtml(cls) + " / " + escapeHtml(subject) +
-      "\\n📖 " + escapeHtml(chapter) + "\\n📚 Generated: <b>" + generated.length + "</b>\\n\\n" + preview +
-      (generated.length > 5 ? "\\n\\n…और " + (generated.length-5) + " questions" : "") +
-      "\\n\\nConfirm करने पर Supabase Question Bank में save होंगे।",
+    text: "✨ <b>OpenRouter AI Preview</b>\n\n🎓 " + escapeHtml(cls) + " / " + escapeHtml(subject) +
+      "\n📖 " + escapeHtml(chapter) + "\n📚 Generated: <b>" + generated.length + "</b>\n\n" + preview +
+      (generated.length > 5 ? "\n\n…और " + (generated.length-5) + " questions" : "") +
+      "\n\nConfirm करने पर Supabase Question Bank में save होंगे।",
     parse_mode: "HTML",
     reply_markup: { inline_keyboard: [[
       { text: "✅ Confirm & Save", callback_data: "ai_confirm" },
@@ -645,14 +645,13 @@ async function createAiPreview(chatId, generated, cls, subject, chapter) {
 async function generateFromAiFlow(chatId, messageId, session, count) {
   const bank = await db.getQuestions();
   if (hasExistingChapterQuestions(bank, session.cls, session.subject, session.chapter.chapter)) {
-    await telegram("answerCallbackQuery", { callback_query_id: session.callbackId, text: "इस chapter में questions आ गए हैं; इसे skip किया।", show_alert: true }).catch(() => {});
     await showAiChapterSelection(chatId, messageId, session);
     return;
   }
   session.stage = "generating";
   aiGenerationFlows.set(String(chatId), session);
   await editAiFlowPrompt(chatId, messageId,
-    "⏳ <b>" + count + " questions generate हो रहे हैं…</b>\\n" +
+    "⏳ <b>" + count + " questions generate हो रहे हैं…</b>\n" +
     escapeHtml(session.cls + " / " + session.subject + " / " + session.chapter.chapter),
     { inline_keyboard: [] });
   try {
@@ -867,6 +866,58 @@ async function handleUpdate(update, io) {
     const callback = update.callback_query;
     const chatId = callback.message?.chat?.id;
     const senderId = String(callback.from?.id || "");
+    if (String(callback.data || "").startsWith("aig:")) {
+      const session = aiGenerationFlows.get(String(chatId));
+      if (!session || Date.now() - session.createdAt > 15 * 60 * 1000) {
+        aiGenerationFlows.delete(String(chatId));
+        await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Selection expired. फिर से शुरू करें।", show_alert: true });
+        await showAiClassSelection(chatId, callback.message?.message_id);
+        return;
+      }
+      const [, action, rawIndex] = String(callback.data).split(":");
+      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Selection…" });
+      try {
+        if (action === "back") {
+          if (session.stage === "subject") await showAiClassSelection(chatId, callback.message.message_id);
+          else if (session.stage === "chapter") await showAiSubjectSelection(chatId, callback.message.message_id, session);
+          else if (session.stage === "count") await showAiChapterSelection(chatId, callback.message.message_id, session);
+          else await showAiClassSelection(chatId, callback.message.message_id);
+          return;
+        }
+        const index = Number(rawIndex);
+        if (!Number.isInteger(index) || index < 0) throw new Error("Invalid selection");
+        if (action === "class" && session.stage === "class" && session.classes[index]) {
+          session.cls = session.classes[index];
+          await showAiSubjectSelection(chatId, callback.message.message_id, session);
+          return;
+        }
+        if (action === "subject" && session.stage === "subject" && session.subjects[index]) {
+          session.subject = session.subjects[index];
+          await showAiChapterSelection(chatId, callback.message.message_id, session);
+          return;
+        }
+        if (action === "chapter" && session.stage === "chapter" && session.chapters[index]) {
+          const chosen = session.chapters[index];
+          const bank = await db.getQuestions();
+          if (hasExistingChapterQuestions(bank, session.cls, session.subject, chosen.chapter)) {
+            await showAiChapterSelection(chatId, callback.message.message_id, session);
+            return;
+          }
+          session.chapter = chosen;
+          await showAiCountSelection(chatId, callback.message.message_id, session);
+          return;
+        }
+        if (action === "count" && session.stage === "count" && session.counts.includes(Number(rawIndex))) {
+          await generateFromAiFlow(chatId, callback.message.message_id, session, Number(rawIndex));
+          return;
+        }
+        throw new Error("यह selection अब valid नहीं है। फिर से शुरू करें।");
+      } catch (error) {
+        console.error("AI generator selection:", error.message);
+        await reply(chatId, "⚠️ " + escapeHtml(error.message), secondKeyboard);
+      }
+      return;
+    }
     if (String(callback.data || "").startsWith("qz:")) {
       const parts = callback.data.split(":");
       const quizId = parts[1];
