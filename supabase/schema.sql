@@ -59,6 +59,10 @@ create table if not exists public.telegram_quizzes (
 create unique index if not exists telegram_quizzes_one_active_per_room
   on public.telegram_quizzes (room) where active = true;
 
+alter table public.telegram_quizzes add column if not exists class_name text not null default '';
+alter table public.telegram_quizzes add column if not exists subject text not null default '';
+alter table public.telegram_quizzes add column if not exists chapter text not null default '';
+
 create table if not exists public.telegram_quiz_responses (
   quiz_id text not null,
   user_id text not null,
