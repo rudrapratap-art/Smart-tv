@@ -103,3 +103,12 @@ body.dark-mode{--bg:#0b1220;--card:#121e30;--ink:#e7eefb;--muted:#9aabc4;--line:
  .tv-answer{margin-top:6px;padding:7px 10px;font-size:clamp(14px,1.5vw,19px)}
  .tv-footer{padding-top:5px}
 }
+
+/* Cloud teacher analytics tables */
+.table-wrap{width:100%;overflow-x:auto;margin-top:12px}
+.table-wrap table{width:100%;min-width:620px;border-collapse:collapse}
+.table-wrap th,.table-wrap td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
+.table-wrap th{color:var(--muted);font-weight:700;white-space:nowrap}
+#cloudStudentReports h3,#cloudQuizHistory h3{margin:18px 0 8px}
+#cloudStudentReports .secondary{padding:7px 10px;font-size:12px}
+@media(max-width:760px){.table-wrap{margin-left:-4px;width:calc(100% + 8px)}}
