@@ -137,9 +137,15 @@ async function sendQuizQuestion(chatId, room, run) {
   run.countdownTimer = setInterval(async () => {
     if (run.stopped || activeQuizRuns.get(String(chatId)) !== run) return;
     const remaining = Math.max(0, Math.ceil((run.deadline - Date.now()) / 1000));
-    const responses = await db.getTelegramQuizResponses(quiz.id).catch(() => []);
+    let responseCountText = "📊 जवाबों की संख्या उपलब्ध नहीं है";
+    try {
+      const responses = await db.getTelegramQuizResponses(quiz.id);
+      responseCountText = "📊 जवाब मिले: " + responses.length;
+    } catch (error) {
+      console.error("Quiz live response count:", error.message);
+    }
     const text = run.messageText + "\n\n⏳ शेष समय: " + remaining + " सेकंड" +
-      "\n📊 जवाब मिले: " + responses.length;
+      "\n" + responseCountText;
     await telegram("editMessageText", {
       chat_id: chatId, message_id: sentMessage.message_id,
       text, parse_mode: "HTML", reply_markup: { inline_keyboard: keyboard }
@@ -150,7 +156,12 @@ async function sendQuizQuestion(chatId, room, run) {
     try {
       if (run.countdownTimer) clearInterval(run.countdownTimer);
   if (run.revealTimer) clearTimeout(run.revealTimer);
-      const responses = await db.getTelegramQuizResponses(quiz.id).catch(() => []);
+      let responses = null;
+      try {
+        responses = await db.getTelegramQuizResponses(quiz.id);
+      } catch (error) {
+        console.error("Quiz reveal response stats:", error.message);
+      }
       const correctIndex = Number(q.answer);
       const correctOption = displayOptions?.[correctIndex] || "";
       const correctLetter = ["A", "B", "C", "D"][correctIndex] || "—";
@@ -159,9 +170,11 @@ async function sendQuizQuestion(chatId, room, run) {
         "\n\n⏰ <b>समय समाप्त! अब सही उत्तर देखें</b>" +
         "\n✅ <b>सही उत्तर: " + correctLetter + ". " + escapeHtml(correctOption) + "</b>" +
         (q.explain ? "\n💡 " + escapeHtml(q.explain) : "") +
-        "\n\n📊 जवाब: " + responses.length +
-        " | सही: " + correctCount +
-        " | गलत: " + (responses.length - correctCount) +
+        (responses
+          ? "\n\n📊 जवाब: " + responses.length +
+            " | सही: " + correctCount +
+            " | गलत: " + (responses.length - correctCount)
+          : "\n\n📊 जवाबों का आँकड़ा अभी उपलब्ध नहीं है।") +
         "\n➡️ अगला सवाल 5 सेकंड में…";
       await telegram("editMessageText", {
         chat_id: chatId, message_id: sentMessage.message_id,
@@ -198,9 +211,16 @@ async function finishQuizRun(chatId, room, run, stopped = false) {
   await db.stopTelegramQuizSession(chatId).catch(error => console.error("Quiz session cleanup:", error.message));
   activeQuizRuns.delete(String(chatId));
   const totals = new Map();
-  let totalAnswers = 0, correctAnswers = 0;
+  let totalAnswers = 0, correctAnswers = 0, resultDataIncomplete = false;
   for (const quizId of run.quizIds) {
-    const responses = await db.getTelegramQuizResponses(quizId);
+    let responses;
+    try {
+      responses = await db.getTelegramQuizResponses(quizId);
+    } catch (error) {
+      resultDataIncomplete = true;
+      console.error("Quiz final result read:", quizId, error.message);
+      continue;
+    }
     for (const response of responses) {
       totalAnswers += 1;
       if (response.is_correct) correctAnswers += 1;
@@ -224,7 +244,8 @@ async function finishQuizRun(chatId, room, run, stopped = false) {
       "\n📚 कुल प्रश्न: <b>" + run.questions.length + "</b>" +
       "\n👥 कुल उत्तर: <b>" + totalAnswers + "</b>" +
       "\n✅ सही उत्तर: <b>" + correctAnswers + "</b>" +
-      "\n❌ गलत उत्तर: <b>" + (totalAnswers-correctAnswers) + "</b>" + rankingText,
+      "\n❌ गलत उत्तर: <b>" + (totalAnswers-correctAnswers) + "</b>" +
+      (resultDataIncomplete ? "\n⚠️ कुछ जवाब Database से नहीं पढ़े जा सके; यह Result अधूरा हो सकता है।" : "") + rankingText,
     parse_mode: "HTML",
     reply_markup: mainKeyboard
   });
