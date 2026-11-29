@@ -557,7 +557,7 @@ function hasExistingChapterQuestions(bank, cls, subject, chapter) {
 function aiFlowKeyboard(values, stage, label) {
   const buttons = values.map((value, index) => ({
     text: String(label(value, index)).slice(0, 60),
-    callback_data: "aig:" + stage + ":" + index
+    callback_data: "aig:" + stage + ":" + (stage === "count" ? value : index)
   }));
   const rows = [];
   for (let i = 0; i < buttons.length; i += 2) rows.push(buttons.slice(i, i + 2));
@@ -577,7 +577,7 @@ async function editAiFlowPrompt(chatId, messageId, text, replyMarkup) {
 }
 async function showAiClassSelection(chatId, messageId) {
   const catalog = await db.getSyllabusChapters();
-  const classes = [...new Set(catalog.map(row => normalizeAiClass(row.class_name)))];
+  const classes = [...new Set(catalog.map(row => normalizeAiClass(row.class_name)))].sort((a,b) => Number(a.replace(/\\D/g,"")) - Number(b.replace(/\\D/g,"")));
   if (!classes.length) throw new Error("Syllabus chapter catalog खाली है।");
   const session = { stage: "class", classes, createdAt: Date.now() };
   aiGenerationFlows.set(String(chatId), session);
@@ -1012,6 +1012,10 @@ async function handleUpdate(update, io) {
       await telegram("editMessageReplyMarkup", { chat_id: chatId, message_id: callback.message.message_id, reply_markup: { inline_keyboard: [] } });
       try {
         const existing = await db.getQuestions();
+        if (hasExistingChapterQuestions(existing, pendingAi.cls, pendingAi.subject, pendingAi.chapter)) {
+          await reply(chatId, "⏭️ Confirm करने से पहले इस chapter में questions मौजूद हो गए। Duplicate से बचने के लिए पूरा chapter skip किया गया; पुराने questions सुरक्षित हैं।", secondKeyboard);
+          return;
+        }
         const seen = new Set(existing.map(questionFingerprint));
         const canonicalValue = (value, candidates) => {
           const raw = String(value || "").trim();
@@ -1141,6 +1145,7 @@ async function handleUpdate(update, io) {
       "📄 CSV Help": "/csv",
       "📥 CSV Template": "/csvtemplate",
       "📊 Download Reports": "/downloadreport",
+      "✨ Generate Questions": "/aigenerate",
       "⬅️ Main Menu": "/mainmenu",
       "📂 Tools Menu": "/secondmenu",
       "🎓 Select Questions": "/select",
@@ -1151,6 +1156,11 @@ async function handleUpdate(update, io) {
     const command = commandToken.split("@")[0].toLowerCase();
     const arg = rest.join(" ").trim();
 
+    if (command === "/aigenerate") {
+      aiGenerationFlows.delete(String(chatId));
+      await showAiClassSelection(chatId);
+      return;
+    }
     if (command === "/select") {
       selectionSessions.delete(String(chatId));
       await showClassSelection(chatId, await db.getQuestions());
@@ -1218,13 +1228,17 @@ async function handleUpdate(update, io) {
         return;
       }
       const count = Math.max(1, Math.min(50, Number(parts[3]) || 10));
+      const bankForAi = await db.getQuestions();
+      if (hasExistingChapterQuestions(bankForAi, parts[0], parts[1], parts[2])) {
+        await reply(chatId, "⏭️ इस Class / Subject / Chapter में पहले से questions मौजूद हैं। यह chapter skip किया गया; पुराने questions सुरक्षित हैं।", secondKeyboard);
+        return;
+      }
       const difficulty = ["easy","medium","hard"].includes((parts[4] || "medium").toLowerCase()) ? (parts[4] || "medium").toLowerCase() : "medium";
       const language = ["hi","en","both"].includes((parts[5] || "both").toLowerCase()) ? (parts[5] || "both").toLowerCase() : "both";
       await reply(chatId, "⏳ OpenRouter AI " + count + " questions generate कर रहा है...");
       const generated = await gemini.generateQuestions({ cls: parts[0], subject: parts[1], chapter: parts[2], count, difficulty, language });
       pendingAiGenerations.set(String(chatId), { questions: generated, cls: parts[0].trim(), subject: parts[1].trim(), chapter: parts[2].trim(), createdAt: Date.now() });
-      const preview = generated.slice(0, 5).map((q,i) => (i+1) + ". <b>" + escapeHtml(q.hi || q.en) + "</b>\n" + q.opts.map((o,j) => String.fromCharCode(65+j) + ". " + escapeHtml(o)).join("\n") + "\nAnswer: <b>" + ["A","B","C","D"][q.answer] + "</b>").join("\n\n");
-      await telegram("sendMessage", { chat_id: chatId, text: "✨ <b>OpenRouter AI Preview</b>\n\n📚 Generated: <b>" + generated.length + "</b>\n\n" + preview + (generated.length > 5 ? "\n\n…और " + (generated.length-5) + " questions" : "") + "\n\nConfirm करने पर Supabase Question Bank में save होंगे।", parse_mode: "HTML", reply_markup: { inline_keyboard: [[{text:"✅ Confirm & Save",callback_data:"ai_confirm"},{text:"❌ Cancel",callback_data:"ai_cancel"}]] } });
+      await createAiPreview(chatId, generated, parts[0].trim(), parts[1].trim(), parts[2].trim());
       return;
     }
 
@@ -1301,7 +1315,7 @@ async function handleUpdate(update, io) {
       await reply(chatId,
         "🏫 <b>Smart Classroom Admin Bot</b>\n\n" +
         "/status — classroom status\n/select — Class → Subject → Chapter चुनें\n/next — अगला सवाल\n/prev — पिछला सवाल\n/answer — उत्तर दिखाएँ\n/hide — उत्तर छिपाएँ\n" +
-        "/list — questions की सूची\n/add — नया question जोड़ें\n/generate — OpenRouter AI से MCQ बनाएं\n/csv — CSV import format\n/csvtemplate — sample CSV डाउनलोड करें\n/backup — JSON + CSV backup भेजें\n/downloadreport — Chapter-wise report डाउनलोड करें; optional: Class | Subject | Chapter | Student\n/restore — JSON backup restore करें\n/edit — question बदलें\n/delete ID — question हटाएँ\n" +
+        "/list — questions की सूची\n/add — नया question जोड़ें\n/generate — OpenRouter AI से MCQ बनाएं\n/aigenerate — Button flow से Class → Subject → Chapter चुनकर MCQ बनाएं\n/csv — CSV import format\n/csvtemplate — sample CSV डाउनलोड करें\n/backup — JSON + CSV backup भेजें\n/downloadreport — Chapter-wise report डाउनलोड करें; optional: Class | Subject | Chapter | Student\n/restore — JSON backup restore करें\n/edit — question बदलें\n/delete ID — question हटाएँ\n" +
         "/setduration मिनट — Telegram Group Quiz की कुल अवधि\n/setquestions संख्या — Telegram Group Quiz में सवालों की संख्या\n/setptime सेकंड — Telegram Group Quiz में प्रति सवाल समय\n/quiz — Telegram Group में Quiz शुरू करें\n/quizstop — Telegram Group Quiz रोकें\n\n" +
         "<b>/add format:</b>\n<code>/add Class 8 | Science | Light | प्रकाश क्या है? | What is light? | A | B | C | D | B | Explanation</code>\n" +
         "<b>/edit format:</b>\n<code>/edit ID | Class 8 | Science | Light | ...same fields...</code>\n" +
