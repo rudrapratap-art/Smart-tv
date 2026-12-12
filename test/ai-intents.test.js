@@ -15,9 +15,9 @@ test("uses recent context for any-chapter Science practice", () => {
 });
 
 test("recognizes a clarification that explicitly says not to generate", () => {
-  assert.deepEqual(parseRandomPracticeRequest("Generate nhi karna hai ek question puchho"), {
-    cls: "", subject: "", chapter: ""
-  });
+  assert.deepEqual(parseRandomPracticeRequest("Generate nhi karna hai ek question puchho", [
+    { role: "user", content: "10th science ka ek random MCQ do" }
+  ]), { cls: "Class 10", subject: "Science", chapter: "" });
 });
 
 test("detects AI group quiz start and stop requests", () => {
