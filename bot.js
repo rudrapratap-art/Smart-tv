@@ -1644,6 +1644,15 @@ async function handleUpdate(update, io) {
       }
       return;
     }
+    if (command === "/groupid") {
+      if (!["group", "supergroup"].includes(message.chat.type)) {
+        await reply(chatId, "यह command Telegram Group में भेजें।", secondKeyboard);
+        return;
+      }
+      await reply(chatId, "🆔 इस Group का Chat ID: <code>" + escapeHtml(chatId) + "</code>\nइसे Render Environment में TELEGRAM_GROUP_CHAT_ID के रूप में सेट कर सकते हैं।", secondKeyboard);
+      return;
+    }
+
     if (command === "/secondmenu") {
       await reply(chatId, "📂 <b>Question Bank Menu</b>\nBackup, Restore और CSV tools चुनें।", secondKeyboard);
       return;
@@ -1772,7 +1781,7 @@ async function handleUpdate(update, io) {
     if (command === "/start" || command === "/help") {
       await reply(chatId,
         "🏫 <b>Smart Classroom Admin Bot</b>\n\n" +
-        "/ai — ChatGPT जैसा AI Assistant शुरू करें\n/practice — Question Bank से random MCQ practice करें\n/aistop — AI Chat बंद करें\n/status — classroom status\n/select — Class → Subject → Chapter चुनें\n/next — अगला सवाल\n/prev — पिछला सवाल\n/answer — उत्तर दिखाएँ\n/hide — उत्तर छिपाएँ\n" +
+        "/ai — ChatGPT जैसा AI Assistant शुरू करें\n/practice — Question Bank से random MCQ practice करें\n/aistop — AI Chat बंद करें\n/groupid — इस Telegram Group का ID देखें\n/status — classroom status\n/select — Class → Subject → Chapter चुनें\n/next — अगला सवाल\n/prev — पिछला सवाल\n/answer — उत्तर दिखाएँ\n/hide — उत्तर छिपाएँ\n" +
         "/list — questions की सूची\n/add — नया question जोड़ें\n/generate — OpenRouter AI से MCQ बनाएं\n/aigenerate — Button flow से Class → Subject → Chapter चुनकर MCQ बनाएं\n/csv — CSV import format\n/csvtemplate — sample CSV डाउनलोड करें\n/backup — JSON + CSV backup भेजें\n/downloadreport — Chapter-wise report डाउनलोड करें; optional: Class | Subject | Chapter | Student\n/restore — JSON backup restore करें\n/edit — question बदलें\n/delete ID — question हटाएँ\n" +
         "/setduration मिनट — Telegram Group Quiz की कुल अवधि\n/setquestions संख्या — Telegram Group Quiz में सवालों की संख्या\n/setptime सेकंड — Telegram Group Quiz में प्रति सवाल समय\n/quiz — Telegram Group में Quiz शुरू करें\n/quizstop — Telegram Group Quiz रोकें\n\n" +
         "<b>/add format:</b>\n<code>/add Class 8 | Science | Light | प्रकाश क्या है? | What is light? | A | B | C | D | B | Explanation</code>\n" +
@@ -1969,6 +1978,7 @@ async function configureWebhook() {
       { command: "ai", description: "Start conversational AI Assistant" },
       { command: "aistop", description: "Stop AI chat mode" },
       { command: "practice", description: "Start random MCQ practice from saved questions" },
+      { command: "groupid", description: "Show this Telegram group's chat ID" },
       { command: "status", description: "Show classroom status" },
       { command: "select", description: "Select class, subject and chapter" },
       { command: "next", description: "Next question" },
