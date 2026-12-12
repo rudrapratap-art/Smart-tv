@@ -102,11 +102,16 @@ app.get("/api/guest/questions", guestReadLimit, async (req, res) => {
       return res.status(400).json({ error: "Class, Subject और Chapter चुनना जरूरी है।" });
     }
     const count = Math.max(1, Math.min(50, Number.parseInt(req.query.count, 10) || 10));
+    const mode = String(req.query.mode || "practice").toLowerCase();
+    if (!["practice", "exam"].includes(mode)) return res.status(400).json({ error: "Quiz mode मान्य नहीं है।" });
     const allQuestions = await db.getQuestions();
     const selected = guestQuiz.selectQuestions(allQuestions, filters, count);
     if (!selected.availableCount) return res.status(404).json({ error: "इस चयन में अभी कोई उपयोगी MCQ उपलब्ध नहीं है।" });
+    const attemptId = guestQuiz.createAttempt(selected.questions, filters, mode);
     res.set("Cache-Control", "no-store");
     res.json({
+      attemptId,
+      mode,
       questions: selected.questions.map(guestQuiz.toPublicQuestion),
       availableCount: selected.availableCount,
       selectedCount: selected.questions.length
@@ -119,63 +124,38 @@ app.get("/api/guest/questions", guestReadLimit, async (req, res) => {
 
 app.post("/api/guest/check", guestCheckLimit, async (req, res) => {
   try {
-    if (!db.isConfigured()) return res.status(503).json({ error: "Question Bank अभी उपलब्ध नहीं है।" });
     const input = req.body || {};
     const questionId = String(input.questionId || "").slice(0, 100);
+    const attemptId = String(input.attemptId || "");
     const selectedOption = Number(input.selectedOption);
-    const filters = {
-      cls: String(input.cls || "").trim(),
-      subject: String(input.subject || "").trim(),
-      chapter: String(input.chapter || "").trim()
-    };
-    if (!questionId || !Object.values(filters).every(Boolean) || !Number.isInteger(selectedOption) || selectedOption < 0 || selectedOption > 3) {
+    if (!questionId || !Number.isInteger(selectedOption) || selectedOption < 0 || selectedOption > 3) {
       return res.status(400).json({ error: "Question या selected answer मान्य नहीं है।" });
     }
-    const questions = await db.getQuestions();
-    const question = questions.find(item =>
-      String(item.id) === questionId &&
-      String(item.cls) === filters.cls &&
-      String(item.subject) === filters.subject &&
-      String(item.chapter) === filters.chapter &&
-      guestQuiz.isUsableQuestion(item)
-    );
-    if (!question) return res.status(404).json({ error: "Question नहीं मिला।" });
+    const result = guestQuiz.checkAttemptAnswer(attemptId, questionId, selectedOption);
     res.set("Cache-Control", "no-store");
-    res.json({
-      correct: selectedOption === Number(question.answer),
-      answer: Number(question.answer),
-      explain: String(question.explain || "")
-    });
+    res.json(result);
   } catch (error) {
-    console.error("Guest quiz answer check:", error.message);
-    res.status(500).json({ error: "Answer check नहीं हो सका।" });
+    const status = /session expired|Exam Mode|इस quiz session/.test(error.message) ? 403 : 400;
+    res.status(status).json({ error: error.message });
   }
 });
 
 app.post("/api/guest/submit", guestSubmitLimit, async (req, res) => {
   try {
-    if (!db.isConfigured()) return res.status(503).json({ error: "Question Bank अभी उपलब्ध नहीं है।" });
     const input = req.body || {};
-    const filters = {
-      cls: String(input.cls || "").trim(),
-      subject: String(input.subject || "").trim(),
-      chapter: String(input.chapter || "").trim()
-    };
-    if (!Object.values(filters).every(Boolean) || !Array.isArray(input.answers) || input.answers.length < 1 || input.answers.length > 50) {
+    const attemptId = String(input.attemptId || "");
+    if (!Array.isArray(input.answers) || input.answers.length < 1 || input.answers.length > 50) {
       return res.status(400).json({ error: "Test submission मान्य नहीं है।" });
     }
-    const questions = await db.getQuestions();
-    const eligible = guestQuiz.filterQuestions(questions, filters);
-    const result = guestQuiz.gradeQuiz(eligible, input.answers);
+    const result = guestQuiz.gradeAttempt(attemptId, input.answers);
     res.set("Cache-Control", "no-store");
     res.json({ ok: true, result });
   } catch (error) {
     console.error("Guest quiz submission:", error.message);
-    const clientError = /answer|question|duplicate|option|invalid/i.test(error.message);
+    const clientError = /answer|question|duplicate|option|invalid|session|submit|submission/i.test(error.message);
     res.status(clientError ? 400 : 500).json({ error: clientError ? error.message : "Test result calculate नहीं हो सका।" });
   }
 });
-
 
 app.get("/api/analytics", requireAdmin, async (req, res) => {
   try {
