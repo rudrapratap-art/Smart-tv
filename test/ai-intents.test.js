@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseRandomPracticeRequest, detectGroupQuizCommand, isPracticeNextRequest } = require("../lib/ai-intents");
+const { parseRandomPracticeRequest, parseDirectGroupQuizRequest, detectGroupQuizCommand, isPracticeNextRequest } = require("../lib/ai-intents");
 
 test("recognizes random Class 10 Science practice without generating questions", () => {
   assert.deepEqual(parseRandomPracticeRequest("10th science ka ek random MCQ do"), {
@@ -30,4 +30,31 @@ test("recognizes next-question requests", () => {
   assert.equal(isPracticeNextRequest("Next question"), true);
   assert.equal(isPracticeNextRequest("अगला सवाल"), true);
   assert.equal(isPracticeNextRequest("Class 10 Science"), false);
+});
+
+test("parses direct group quiz settings for the confirmation preview", () => {
+  assert.deepEqual(parseDirectGroupQuizRequest(
+    "Class 10 Science chapter Chemical Reactions and Equations ka 25 questions ka quiz start karo, Hindi aur English mein, har question 30 seconds"
+  ), {
+    cls: "Class 10",
+    subject: "Science",
+    chapter: "Chemical Reactions and Equations",
+    language: "both",
+    count: 25,
+    timePerQuestion: 30,
+    durationMinutes: null
+  });
+});
+
+test("keeps default quiz settings when count and timer are omitted", () => {
+  const parsed = parseDirectGroupQuizRequest("Class 10 Science chapter Electricity quiz start karo English mein");
+  assert.equal(parsed.count, null);
+  assert.equal(parsed.timePerQuestion, null);
+  assert.equal(parsed.language, "en");
+});
+
+test("stop request still takes precedence over quiz creation wording", () => {
+  assert.equal(detectGroupQuizCommand("Quiz bnad kr do"), "");
+  assert.equal(detectGroupQuizCommand("quiz bnad kr do band karo"), "stop");
+  assert.equal(detectGroupQuizCommand("quiz band kr do"), "stop");
 });
