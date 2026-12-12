@@ -26,8 +26,8 @@ test("public question shape never contains answer or explanation", () => {
 
 test("question selection applies all three filters and requested count", () => {
   const result = guestQuiz.selectQuestions(bank,{cls:"Class 10",subject:"Science",chapter:"Electricity"},10);
-  assert.equal(result.availableCount,2);
-  assert.equal(result.questions.length,2);
+  assert.equal(result.availableCount,3);
+  assert.equal(result.questions.length,3);
   assert.ok(result.questions.every(item=>item.chapter==="Electricity"));
 });
 
@@ -46,4 +46,26 @@ test("grading rejects duplicate IDs, invalid options and questions outside the s
   assert.throws(()=>guestQuiz.gradeQuiz(bank.slice(0,2),[{id:"q1",selectedOption:2},{id:"q1",selectedOption:1}]),/Duplicate/);
   assert.throws(()=>guestQuiz.gradeQuiz(bank.slice(0,2),[{id:"q1",selectedOption:9}]),/Invalid selected option/);
   assert.throws(()=>guestQuiz.gradeQuiz(bank.slice(0,2),[{id:"q4",selectedOption:1}]),/does not belong/);
+});
+
+
+test("practice attempts can check only their own questions", () => {
+  const selected = bank.slice(0,2);
+  const token = guestQuiz.createAttempt(selected,{cls:"Class 10",subject:"Science",chapter:"Electricity"},"practice");
+  assert.equal(guestQuiz.checkAttemptAnswer(token,"q1",2).correct,true);
+  assert.throws(()=>guestQuiz.checkAttemptAnswer(token,"q4",1),/इस quiz session/);
+});
+
+test("exam attempts never reveal answers before submission", () => {
+  const token = guestQuiz.createAttempt(bank.slice(0,2),{cls:"Class 10",subject:"Science",chapter:"Electricity"},"exam");
+  assert.throws(()=>guestQuiz.checkAttemptAnswer(token,"q1",2),/Exam Mode/);
+  const result = guestQuiz.gradeAttempt(token,[{id:"q1",selectedOption:2},{id:"q2",selectedOption:0}]);
+  assert.equal(result.correct,2);
+  assert.throws(()=>guestQuiz.gradeAttempt(token,[{id:"q1",selectedOption:2},{id:"q2",selectedOption:0}]),/session expired/);
+});
+
+test("attempt submission must include exactly the issued questions", () => {
+  const token = guestQuiz.createAttempt(bank.slice(0,2),{cls:"Class 10",subject:"Science",chapter:"Electricity"},"practice");
+  assert.throws(()=>guestQuiz.gradeAttempt(token,[{id:"q1",selectedOption:2}]),/सभी quiz questions/);
+  assert.ok(guestQuiz.getAttempt(token));
 });
