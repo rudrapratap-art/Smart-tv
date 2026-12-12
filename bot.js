@@ -70,6 +70,7 @@ const aiAssistant = require("./lib/ai-assistant");
 const aiIntents = require("./lib/ai-intents");
 const practiceSessions = new Map();
 const activePracticeTokens = new Map();
+const pendingAiGroupQuizzes = new Map();
 
 function aiSessionKey(chatId, userId) {
   return String(chatId) + ":" + String(userId);
@@ -206,20 +207,20 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
       return;
     }
     if (quizAction === "start") {
-      await telegram("sendMessage", {
-        chat_id: targetChatId,
-        text: "🌐 <b>AI Assistant: Group Quiz की भाषा चुनें</b>\nकिस भाषा में प्रश्न और विकल्प दिखाने हैं?",
-        parse_mode: "HTML",
-        reply_markup: { inline_keyboard: [
-          [{ text: "🇮🇳 हिन्दी", callback_data: "quiz_lang:hi" }, { text: "🇬🇧 English", callback_data: "quiz_lang:en" }],
-          [{ text: "🌐 हिन्दी + English", callback_data: "quiz_lang:both" }]
-        ] }
-      });
-      if (targetChatId !== String(chatId)) {
-        await reply(chatId, "✅ Group में Quiz की language selection भेज दी गई है। Group में जाकर भाषा चुनें।", secondKeyboard);
+      if (!["group", "supergroup"].includes(chatType)) {
+        await reply(chatId, "कृपया Telegram Group में /ai खोलकर वहीं Quiz शुरू करें।", secondKeyboard);
+        return;
       }
-    } else {
-      const activeRun = activeQuizRuns.get(targetChatId);
+      const bank = await db.getQuestions();
+      const classes = [...new Set(bank.map(q => String(q.cls || "").trim()).filter(Boolean))].sort();
+      if (!classes.length) throw new Error("Question Bank खाली है। पहले questions जोड़ें।");
+      pendingAiGroupQuizzes.set(String(chatId), { userId: String(senderId), stage: "class", classes, createdAt: Date.now() });
+      await telegram("sendMessage", {
+        chat_id: chatId, text: "🎓 <b>AI Group Quiz — Class चुनें</b>\\nकिस Class का saved Question Bank चलाना है?",
+        parse_mode: "HTML",
+        reply_markup: { inline_keyboard: classes.map((v, i) => [{ text: v, callback_data: "aiq:class:" + i }]).concat([[{ text: "❌ Cancel", callback_data: "aiq:cancel" }]]) }
+      });
+    } else {      const activeRun = activeQuizRuns.get(targetChatId);
       const activeQuiz = await db.getActiveTelegramQuiz(targetChatId);
       if (!activeRun && !activeQuiz) {
         await reply(chatId, "अभी उस Telegram Group में कोई active Quiz नहीं है।", secondKeyboard);
@@ -1181,7 +1182,7 @@ async function previewCsvDocument(message) {
 
 const quizStartLocks = new Set();
 
-async function startTelegramGroupQuiz(chatId, room, io, language = "both") {
+async function startTelegramGroupQuiz(chatId, room, io, language = "both", options = {}) {
   const lockKey = String(chatId);
   if (quizStartLocks.has(lockKey)) throw new Error("Quiz पहले से शुरू हो रहा है। कृपया कुछ सेकंड रुकें।");
   quizStartLocks.add(lockKey);
@@ -1189,16 +1190,16 @@ async function startTelegramGroupQuiz(chatId, room, io, language = "both") {
   if (!db.isConfigured()) throw new Error("Quiz के लिए Supabase configuration जरूरी है।");
   const bank = await db.getQuestions();
   const saved = await getState(room, bank);
-  const candidates = filterQuestionBank(bank, saved.filter || {});
-  if (!candidates.length) throw new Error("पहले 🎓 Select Questions से Chapter चुनें या Question Bank में सवाल जोड़ें।");
-  const telegramQuestionCount = Number(saved.telegramQuizQuestionCount || candidates.length);
+  const candidates = filterQuestionBank(bank, options.filter || saved.filter || {});
+  if (!candidates.length) throw new Error("चुने गए Class/Subject/Chapter में Question Bank का कोई सवाल नहीं मिला।");
+  const telegramQuestionCount = Number(options.count || saved.telegramQuizQuestionCount || candidates.length);
   if (!Number.isInteger(telegramQuestionCount) || telegramQuestionCount < 1) {
     throw new Error("पहले /setquestions से Telegram quiz के सवालों की संख्या सेट करें।");
   }
   if (telegramQuestionCount > candidates.length) {
     throw new Error("इस Class/Subject/Chapter में केवल " + candidates.length + " सवाल हैं। /setquestions की संख्या कम करें या दूसरा Chapter चुनें।");
   }
-  const telegramQuestions = candidates.slice(0, telegramQuestionCount);
+  const telegramQuestions = [...candidates].sort(() => Math.random() - 0.5).slice(0, telegramQuestionCount);
   const previousRun = activeQuizRuns.get(String(chatId));
   if (previousRun) await finishQuizRun(chatId, room, previousRun, true);
   const quizRoom = `${room}_${chatId}`;
@@ -1287,6 +1288,96 @@ async function handleUpdate(update, io) {
       activePracticeTokens.delete(token);
       await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "अगला सवाल…" });
       await sendRandomPracticeQuestion(chatId, senderId, practice.filters);
+      return;
+    }
+    if (String(callback.data || "").startsWith("aiq:")) {
+      if (!isAuthorizedAdmin(senderId)) {
+        await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Unauthorized", show_alert: true });
+        return;
+      }
+      const pending = pendingAiGroupQuizzes.get(String(chatId));
+      if (!pending || pending.userId !== senderId || Date.now() - pending.createdAt > 15 * 60 * 1000) {
+        pendingAiGroupQuizzes.delete(String(chatId));
+        await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Selection expired. AI से Group Quiz फिर शुरू करें।", show_alert: true });
+        return;
+      }
+      const [, action, raw] = String(callback.data).split(":");
+      if (action === "cancel") {
+        pendingAiGroupQuizzes.delete(String(chatId));
+        await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Cancelled" });
+        await telegram("editMessageReplyMarkup", { chat_id: chatId, message_id: callback.message.message_id, reply_markup: { inline_keyboard: [] } });
+        return;
+      }
+      const index = Number(raw);
+      const bank = await db.getQuestions();
+      const sendChoices = async (stage, title, values, prefix, back) => {
+        pending.stage = stage;
+        await telegram("editMessageText", {
+          chat_id: chatId, message_id: callback.message.message_id,
+          text: title, parse_mode: "HTML",
+          reply_markup: { inline_keyboard: values.map((v, i) => [{ text: v, callback_data: "aiq:" + prefix + ":" + i }]).concat([[...(back ? [{ text: "⬅️ Back", callback_data: "aiq:" + back }] : []), { text: "❌ Cancel", callback_data: "aiq:cancel" }]]) }
+        });
+      };
+      try {
+        if (action === "class" && pending.stage === "class" && pending.classes[index]) {
+          pending.cls = pending.classes[index];
+          pending.subjects = [...new Set(bank.filter(q => String(q.cls) === pending.cls).map(q => String(q.subject || "").trim()).filter(Boolean))].sort();
+          await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Class selected" });
+          await sendChoices("subject", "📘 <b>" + escapeHtml(pending.cls) + " — Subject चुनें</b>", pending.subjects, "subject", "backclass");
+          return;
+        }
+        if (action === "backclass") {
+          await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Class चुनें" });
+          await sendChoices("class", "🎓 <b>Class चुनें</b>", pending.classes, "class");
+          return;
+        }
+        if (action === "subject" && pending.stage === "subject" && pending.subjects[index]) {
+          pending.subject = pending.subjects[index];
+          pending.chapters = [...new Set(bank.filter(q => String(q.cls) === pending.cls && String(q.subject) === pending.subject).map(q => String(q.chapter || "").trim()).filter(Boolean))].sort();
+          await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Subject selected" });
+          await sendChoices("chapter", "📖 <b>" + escapeHtml(pending.cls + " / " + pending.subject) + " — Chapter चुनें</b>", pending.chapters, "chapter", "backsubject");
+          return;
+        }
+        if (action === "backsubject") {
+          await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Subject चुनें" });
+          await sendChoices("subject", "📘 <b>" + escapeHtml(pending.cls) + " — Subject चुनें</b>", pending.subjects, "subject", "backclass");
+          return;
+        }
+        if (action === "chapter" && pending.stage === "chapter" && pending.chapters[index]) {
+          pending.chapter = pending.chapters[index];
+          pending.availableCount = bank.filter(q => String(q.cls) === pending.cls && String(q.subject) === pending.subject && String(q.chapter) === pending.chapter).length;
+          pending.stage = "language";
+          if (!pending.availableCount) throw new Error("इस Chapter में कोई सवाल नहीं है।");
+          await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: pending.availableCount + " questions found" });
+          await telegram("editMessageText", {
+            chat_id: chatId, message_id: callback.message.message_id,
+            text: "🌐 <b>Language चुनें</b>\\n" + escapeHtml(pending.cls + " / " + pending.subject + " / " + pending.chapter) + "\\n📚 उपलब्ध सवाल: <b>" + pending.availableCount + "</b>",
+            parse_mode: "HTML",
+            reply_markup: { inline_keyboard: [
+              [{ text: "🇮🇳 हिन्दी", callback_data: "aiq:lang:hi" }, { text: "🇬🇧 English", callback_data: "aiq:lang:en" }],
+              [{ text: "🌐 हिन्दी + English", callback_data: "aiq:lang:both" }],
+              [{ text: "⬅️ Back", callback_data: "aiq:backchapter" }, { text: "❌ Cancel", callback_data: "aiq:cancel" }]
+            ] }
+          });
+          return;
+        }
+        if (action === "backchapter") {
+          await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Chapter चुनें" });
+          await sendChoices("chapter", "📖 <b>" + escapeHtml(pending.cls + " / " + pending.subject) + " — Chapter चुनें</b>", pending.chapters, "chapter", "backsubject");
+          return;
+        }
+        if (action === "lang" && pending.stage === "language" && ["hi", "en", "both"].includes(raw)) {
+          await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Quiz शुरू हो रहा है…" });
+          pendingAiGroupQuizzes.delete(String(chatId));
+          await telegram("editMessageReplyMarkup", { chat_id: chatId, message_id: callback.message.message_id, reply_markup: { inline_keyboard: [] } });
+          await startTelegramGroupQuiz(chatId, DEFAULT_ROOM, io, raw, { filter: { cls: pending.cls, subject: pending.subject, chapter: pending.chapter } });
+          return;
+        }
+        throw new Error("Invalid quiz selection");
+      } catch (error) {
+        await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: error.message.slice(0, 180), show_alert: true });
+        await reply(chatId, "⚠️ " + escapeHtml(error.message), secondKeyboard);
+      }
       return;
     }
     if (String(callback.data || "").startsWith("aig:")) {
