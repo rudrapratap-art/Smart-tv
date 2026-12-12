@@ -187,7 +187,7 @@ async function sendAiChatAnswer(chatId, answer) {
   }
 }
 
-async function handleAiChatMessage(chatId, senderId, rawText, chatType = "private") {
+async function handleAiChatMessage(chatId, senderId, rawText, chatType = "private", io) {
   const key = aiSessionKey(chatId, senderId);
   const session = aiChatSessions.get(key) || { history: [], startedAt: Date.now() };
   aiChatSessions.set(key, session);
@@ -1705,7 +1705,7 @@ async function handleUpdate(update, io) {
   }
   if (aiChatSessions.has(aiKey) && rawText && !rawText.startsWith("/") && !isQuestionNavigation) {
     try {
-      await handleAiChatMessage(chatId, senderId, rawText, message.chat.type);
+      await handleAiChatMessage(chatId, senderId, rawText, message.chat.type, io);
     } catch (error) {
       console.error("AI Assistant chat:", error.message);
       await reply(chatId, "⚠️ AI Assistant: " + escapeHtml(error.message) + "\nकृपया थोड़ी देर बाद फिर कोशिश करें।", secondKeyboard);
