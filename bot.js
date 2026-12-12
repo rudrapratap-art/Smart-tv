@@ -216,7 +216,7 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
       if (!classes.length) throw new Error("Question Bank खाली है। पहले questions जोड़ें।");
       pendingAiGroupQuizzes.set(String(chatId), { userId: String(senderId), stage: "class", classes, createdAt: Date.now() });
       await telegram("sendMessage", {
-        chat_id: chatId, text: "🎓 <b>AI Group Quiz — Class चुनें</b>\\nकिस Class का saved Question Bank चलाना है?",
+        chat_id: chatId, text: "🎓 <b>AI Group Quiz — Class चुनें</b>\nकिस Class का saved Question Bank चलाना है?",
         parse_mode: "HTML",
         reply_markup: { inline_keyboard: classes.map((v, i) => [{ text: v, callback_data: "aiq:class:" + i }]).concat([[{ text: "❌ Cancel", callback_data: "aiq:cancel" }]]) }
       });
@@ -1351,7 +1351,7 @@ async function handleUpdate(update, io) {
           await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: pending.availableCount + " questions found" });
           await telegram("editMessageText", {
             chat_id: chatId, message_id: callback.message.message_id,
-            text: "🌐 <b>Language चुनें</b>\\n" + escapeHtml(pending.cls + " / " + pending.subject + " / " + pending.chapter) + "\\n📚 उपलब्ध सवाल: <b>" + pending.availableCount + "</b>",
+            text: "🌐 <b>Language चुनें</b>\n" + escapeHtml(pending.cls + " / " + pending.subject + " / " + pending.chapter) + "\n📚 उपलब्ध सवाल: <b>" + pending.availableCount + "</b>",
             parse_mode: "HTML",
             reply_markup: { inline_keyboard: [
               [{ text: "🇮🇳 हिन्दी", callback_data: "aiq:lang:hi" }, { text: "🇬🇧 English", callback_data: "aiq:lang:en" }],
