@@ -105,6 +105,11 @@ async function sendRandomPracticeQuestion(chatId, senderId, filters = {}) {
   }
 
   const key = practiceSessionKey(chatId, senderId);
+  for (const [oldToken, oldPractice] of activePracticeTokens) {
+    if (oldPractice.ownerKey === key || Date.now() - oldPractice.createdAt > 2 * 60 * 60 * 1000) {
+      activePracticeTokens.delete(oldToken);
+    }
+  }
   const session = practiceSessions.get(key) || { filters, seenIds: [] };
   session.filters = filters;
   const seen = new Set(session.seenIds.map(String));
