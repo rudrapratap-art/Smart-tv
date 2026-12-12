@@ -1772,7 +1772,7 @@ async function handleUpdate(update, io) {
     if (command === "/start" || command === "/help") {
       await reply(chatId,
         "🏫 <b>Smart Classroom Admin Bot</b>\n\n" +
-        "/ai — ChatGPT जैसा AI Assistant शुरू करें\n/aistop — AI Chat बंद करें\n/status — classroom status\n/select — Class → Subject → Chapter चुनें\n/next — अगला सवाल\n/prev — पिछला सवाल\n/answer — उत्तर दिखाएँ\n/hide — उत्तर छिपाएँ\n" +
+        "/ai — ChatGPT जैसा AI Assistant शुरू करें\n/practice — Question Bank से random MCQ practice करें\n/aistop — AI Chat बंद करें\n/status — classroom status\n/select — Class → Subject → Chapter चुनें\n/next — अगला सवाल\n/prev — पिछला सवाल\n/answer — उत्तर दिखाएँ\n/hide — उत्तर छिपाएँ\n" +
         "/list — questions की सूची\n/add — नया question जोड़ें\n/generate — OpenRouter AI से MCQ बनाएं\n/aigenerate — Button flow से Class → Subject → Chapter चुनकर MCQ बनाएं\n/csv — CSV import format\n/csvtemplate — sample CSV डाउनलोड करें\n/backup — JSON + CSV backup भेजें\n/downloadreport — Chapter-wise report डाउनलोड करें; optional: Class | Subject | Chapter | Student\n/restore — JSON backup restore करें\n/edit — question बदलें\n/delete ID — question हटाएँ\n" +
         "/setduration मिनट — Telegram Group Quiz की कुल अवधि\n/setquestions संख्या — Telegram Group Quiz में सवालों की संख्या\n/setptime सेकंड — Telegram Group Quiz में प्रति सवाल समय\n/quiz — Telegram Group में Quiz शुरू करें\n/quizstop — Telegram Group Quiz रोकें\n\n" +
         "<b>/add format:</b>\n<code>/add Class 8 | Science | Light | प्रकाश क्या है? | What is light? | A | B | C | D | B | Explanation</code>\n" +
