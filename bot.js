@@ -93,6 +93,18 @@ async function handleAiChatMessage(chatId, senderId, rawText) {
     });
     answer = "📊 <b>Smart Classroom Question Bank</b>\nकुल प्रश्न: <b>" + bank.length + "</b>\n" +
       (lines.length ? lines.join("\n") : "अभी कोई प्रश्न सेव नहीं है।");
+  } else if (route.intent === "subject_stats") {
+    if (!route.subject) {
+      answer = "किस Subject के प्रश्नों की संख्या चाहिए? उदाहरण: <code>Science के कुल कितने questions हैं?</code>";
+    } else {
+      const bank = await db.getQuestions();
+      const rows = bank.filter(q => String(q.subject || "").trim().toLowerCase() === route.subject.toLowerCase());
+      const grouped = new Map();
+      for (const q of rows) grouped.set(q.cls || "Unknown", (grouped.get(q.cls || "Unknown") || 0) + 1);
+      answer = "📊 <b>" + escapeHtml(route.subject) + " Question Count</b>\nकुल प्रश्न: <b>" + rows.length + "</b>\n" +
+        ([...grouped.entries()].sort((a,b) => a[0].localeCompare(b[0])).map(([cls,count]) =>
+          "• " + escapeHtml(cls) + ": <b>" + count + "</b>").join("\n") || "इस Subject में प्रश्न नहीं मिले।");
+    }
   } else if (route.intent === "chapter_stats") {
     if (!route.cls || !route.subject) {
       answer = "कृपया Class और Subject भी बताएं। उदाहरण: <code>Class 10 Science में कितने प्रश्न हैं?</code>";
