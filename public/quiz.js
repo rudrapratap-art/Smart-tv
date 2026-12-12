@@ -1,7 +1,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const state = {
-    catalog: [], questions: [], filters: {}, mode: "practice", index: 0,
+    catalog: [], questions: [], filters: {}, attemptId: "", mode: "practice", index: 0,
     answers: new Map(), checked: new Set(), checkResult: null,
     timerId: null, deadline: 0, durationSeconds: 0, submitting: false, lastResult: null
   };
@@ -66,7 +66,7 @@
   }
   function selectedMode() { return document.querySelector('input[name="mode"]:checked')?.value || "practice"; }
   function updateModeUI() {
-    state.mode = selectedMode();
+    state.mode = mode;
     document.querySelectorAll(".mode-option").forEach(label => label.classList.toggle("selected", label.querySelector("input").checked));
     $("durationField").classList.toggle("hidden", state.mode !== "exam");
   }
@@ -79,9 +79,12 @@
     const count = Number($("countSelect").value);
     $("startBtn").disabled = true; $("startBtn").textContent = "Questions लोड हो रहे हैं…";
     try {
-      const query = new URLSearchParams({cls,subject,chapter,count:String(count)});
+      const mode = selectedMode();
+      const query = new URLSearchParams({cls,subject,chapter,count:String(count),mode});
       const data = await api("/api/guest/questions?"+query.toString());
       state.questions = data.questions || [];
+      state.attemptId = String(data.attemptId || "");
+      if (!state.attemptId) throw new Error("Quiz session create नहीं हो सका। फिर कोशिश करें।");
       if (!state.questions.length) throw new Error("इस अध्याय में अभी प्रश्न उपलब्ध नहीं हैं।");
       state.filters = {cls,subject,chapter};
       state.mode = selectedMode();
@@ -156,7 +159,7 @@
     if (selected === undefined) return toast("पहले एक विकल्प चुनें।");
     $("checkAnswer").disabled = true;
     try {
-      const result = await api("/api/guest/check", {method:"POST",body:JSON.stringify({...state.filters,questionId:question.id,selectedOption:selected})});
+      const result = await api("/api/guest/check", {method:"POST",body:JSON.stringify({attemptId:state.attemptId,questionId:question.id,selectedOption:selected})});
       state.checkResult = result; state.checked.add(String(question.id));
       renderQuestion();
     } catch (error) { toast(error.message); }
@@ -201,7 +204,7 @@
       selectedOption:state.answers.has(String(question.id)) ? state.answers.get(String(question.id)) : null
     }));
     try {
-      const data = await api("/api/guest/submit", {method:"POST",body:JSON.stringify({...state.filters,answers})});
+      const data = await api("/api/guest/submit", {method:"POST",body:JSON.stringify({attemptId:state.attemptId,answers})});
       state.lastResult = data.result;
       const profile = (()=>{try{return JSON.parse(localStorage.getItem("sc_guest_profile")||"{}")}catch{return {}}})();
       saveHistory({
@@ -230,7 +233,7 @@
   }
   function exitTest() {
     if (!confirm("क्या आप टेस्ट छोड़ना चाहते हैं? अभी तक के जवाब सेव नहीं होंगे।")) return;
-    stopTimer(); state.questions=[]; state.submitting=false; showPanel("setupPanel"); $("historyPanel").classList.remove("hidden");
+    stopTimer(); state.questions=[]; state.attemptId=""; state.submitting=false; showPanel("setupPanel"); $("historyPanel").classList.remove("hidden");
   }
   function resetToSetup() {
     stopTimer(); state.questions=[]; state.submitting=false; showPanel("setupPanel"); $("historyPanel").classList.remove("hidden");
