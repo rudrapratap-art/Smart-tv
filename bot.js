@@ -211,7 +211,32 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
         await reply(chatId, "कृपया Telegram Group में /ai खोलकर वहीं Quiz शुरू करें।", secondKeyboard);
         return;
       }
+      const direct = aiIntents.parseDirectGroupQuizRequest(rawText);
       const bank = await db.getQuestions();
+      if (direct && direct.cls && direct.subject && direct.chapter) {
+        const canonicalChapter = await resolveCanonicalAiChapter(direct.cls, direct.subject, direct.chapter);
+        const syllabus = await getAiSyllabusChapters(direct.cls, direct.subject);
+        const syllabusMatch = syllabus.find(row => normalizeAiChapter(row.chapter) === normalizeAiChapter(canonicalChapter));
+        const chapterName = syllabusMatch ? String(syllabusMatch.chapter).trim() : canonicalChapter;
+        const matched = bank.filter(q =>
+          normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(direct.cls).toLowerCase() &&
+          String(q.subject || "").trim().toLowerCase() === direct.subject.toLowerCase() &&
+          normalizeAiChapter(q.chapter) === normalizeAiChapter(chapterName)
+        );
+        if (!matched.length) {
+          await reply(chatId, "⚠️ <b>इस chapter में saved questions नहीं मिले।</b>\n" +
+            escapeHtml(direct.cls + " / " + direct.subject + " / " + chapterName) +
+            "\nपहले Question Bank में इस chapter के questions जोड़ें। Quiz के लिए कोई नया question generate या save नहीं किया गया।", secondKeyboard);
+          return;
+        }
+        const actualClass = String(matched[0].cls);
+        const actualSubject = String(matched[0].subject);
+        const actualChapter = String(matched[0].chapter);
+        await startTelegramGroupQuiz(chatId, DEFAULT_ROOM, io, direct.language, {
+          filter: { cls: actualClass, subject: actualSubject, chapter: actualChapter }
+        });
+        return;
+      }
       const classes = [...new Set(bank.map(q => String(q.cls || "").trim()).filter(Boolean))].sort();
       if (!classes.length) throw new Error("Question Bank खाली है। पहले questions जोड़ें।");
       pendingAiGroupQuizzes.set(String(chatId), { userId: String(senderId), stage: "class", classes, createdAt: Date.now() });
