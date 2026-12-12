@@ -351,11 +351,12 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
     if (!route.cls || !route.subject || !route.chapter) {
       answer = "MCQ generate करने के लिए Class, Subject और Chapter बताएं। उदाहरण: <code>Class 10 Science Electricity के 25 MCQ बनाओ</code>";
     } else {
+      const canonicalChapter = await resolveCanonicalAiChapter(route.cls, route.subject, route.chapter);
       const bank = await db.getQuestions();
       const existingCount = bank.filter(q =>
         normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(route.cls).toLowerCase() &&
         String(q.subject || "").trim().toLowerCase() === route.subject.toLowerCase() &&
-        normalizeAiChapter(q.chapter) === normalizeAiChapter(route.chapter)
+        normalizeAiChapter(q.chapter) === normalizeAiChapter(canonicalChapter)
       ).length;
       await telegram("sendMessage", {
         chat_id: chatId,
@@ -363,10 +364,10 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
           (existingCount ? "\nइस chapter में " + existingCount + " पुराने questions हैं; वे सुरक्षित रहेंगे और duplicate नए questions skip होंगे।" : "")
       });
       const generated = await gemini.generateQuestions({
-        cls: route.cls, subject: route.subject, chapter: route.chapter,
+        cls: route.cls, subject: route.subject, chapter: canonicalChapter,
         count: route.count, difficulty: route.difficulty, language: route.language
       });
-      await createAiPreview(chatId, generated, route.cls, route.subject, route.chapter, true);
+      await createAiPreview(chatId, generated, route.cls, route.subject, canonicalChapter, true);
       answer = "✅ " + generated.length + " MCQ का preview भेज दिया है। Save करने के लिए preview में <b>Confirm & Save</b> दबाएं।";
     }
   }
@@ -897,6 +898,17 @@ async function getAiSyllabusChapters(className = "", subject = "") {
     }
   }
   return rows;
+}
+
+async function resolveCanonicalAiChapter(className, subject, chapterValue) {
+  const raw = String(chapterValue || "").trim();
+  const ordinal = raw.match(/^(?:chapter|ch|अध्याय)?\\s*(?:no\\.?\\s*)?(\\d{1,2})(?:st|nd|rd|th)?$/i);
+  if (!ordinal) return raw;
+  const number = Number(ordinal[1]);
+  const chapters = await getAiSyllabusChapters(className, subject);
+  const match = chapters.find(row => Number(row.chapter_number) === number);
+  if (!match) throw new Error("Chapter " + number + " का नाम syllabus में नहीं मिला। प्रश्न generate नहीं किए गए।");
+  return String(match.chapter || "").trim();
 }
 
 function isUnknownChapterRequest(text) {
@@ -1547,7 +1559,10 @@ async function handleUpdate(update, io) {
         const rawSubject = String(pendingAi.subject || pendingAi.questions[0]?.subject || "").trim();
         const subjectValue = canonicalValue(rawSubject, existing.filter(q => String(q.cls) === classValue).map(q => q.subject));
         const rawChapter = String(pendingAi.chapter || pendingAi.questions[0]?.chapter || "").trim();
-        const chapterValue = canonicalValue(rawChapter, existing.filter(q => String(q.cls) === classValue && String(q.subject) === subjectValue).map(q => q.chapter));
+        const chapterValue = await resolveCanonicalAiChapter(classValue, subjectValue, rawChapter);
+        if (/^(?:chapter|ch|अध्याय)?\\s*\\d{1,2}(?:st|nd|rd|th)?$/i.test(rawChapter) && chapterValue === rawChapter) {
+          throw new Error("केवल Chapter number save नहीं किया जा सकता। पहले syllabus से सही chapter name resolve करें।");
+        }
         const normalized = pendingAi.questions.map((q, i) => ({
           ...q,
           id: String(q.id || ("tg_ai_" + Date.now() + "_" + i + "_" + Math.floor(Math.random() * 1000000))),
