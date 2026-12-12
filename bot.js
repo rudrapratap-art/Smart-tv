@@ -81,8 +81,8 @@ async function handleAiChatMessage(chatId, senderId, rawText) {
   // Handle "I don't know the chapter name" locally, using conversation context.
   // This avoids an unnecessary LLM router call and opens the chapter picker directly.
   if (isUnknownChapterRequest(rawText)) {
-    const contextText = [...session.history.map(item => String(item.content || "")), rawText].join("\\n");
-    const classMatch = contextText.match(/\\bclass\\s*(\\d{1,2})\\b/i) || contextText.match(/कक्षा\\s*(\\d{1,2})/);
+    const contextText = [...session.history.map(item => String(item.content || "")), rawText].join("\n");
+    const classMatch = contextText.match(/\bclass\s*(\d{1,2})\b/i) || contextText.match(/कक्षा\s*(\d{1,2})/i);
     const subject = /science|विज्ञान/i.test(contextText) ? "Science" : "";
     if (classMatch && subject) {
       const cls = normalizeAiClass(classMatch[1]);
@@ -712,8 +712,10 @@ async function getAiSyllabusChapters(className = "", subject = "") {
 }
 
 function isUnknownChapterRequest(text) {
-  const value = String(text || "").toLowerCase();
-  return /chapter/.test(value) && /(pata\s*(?:nahi|nahin|nhi)|malum\s*(?:nahi|nahin|nhi)|maaloom\s*(?:nahi|nahin|nhi)|naam\s*(?:nahi|nahin|nhi)|don't\s*know|do\s*not\s*know)/i.test(value);
+  const value = String(text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/g, " ").trim();
+  const mentionsChapter = /chapter|chapters|adhyay|अध्याय/.test(value);
+  const doesNotKnow = /(?:pata|malum|maaloom|naam|name)\s*(?:bilkul\s*)?(?:nahi|nahin|nhi|ni|nhe|nhi|ahi|hai)?|(?:dont|don't|do not)\s*know|not\s*sure/.test(value);
+  return mentionsChapter && doesNotKnow;
 }
 const AI_CHAPTER_ALIASES = [
   { cls: "Class 10", canonical: "Life Processes", aliases: ["Biological Processes"] },
