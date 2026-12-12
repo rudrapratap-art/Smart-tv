@@ -232,8 +232,22 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
         const actualClass = String(matched[0].cls);
         const actualSubject = String(matched[0].subject);
         const actualChapter = String(matched[0].chapter);
+        const quizOverrides = {};
+        if (direct.count !== null) {
+          if (!Number.isInteger(direct.count) || direct.count < 1 || direct.count > 500) throw new Error("प्रश्नों की संख्या 1 से 500 के बीच रखें।");
+          quizOverrides.count = direct.count;
+        }
+        if (direct.timePerQuestion !== null) {
+          if (!Number.isInteger(direct.timePerQuestion) || direct.timePerQuestion < 5 || direct.timePerQuestion > 300) throw new Error("हर प्रश्न का समय 5 से 300 सेकंड के बीच रखें।");
+          quizOverrides.timePerQuestion = direct.timePerQuestion;
+        }
+        if (direct.durationMinutes !== null) {
+          if (!Number.isInteger(direct.durationMinutes) || direct.durationMinutes < 1 || direct.durationMinutes > 480) throw new Error("Quiz की कुल अवधि 1 से 480 मिनट के बीच रखें।");
+          quizOverrides.durationMinutes = direct.durationMinutes;
+        }
         await startTelegramGroupQuiz(chatId, DEFAULT_ROOM, io, direct.language, {
-          filter: { cls: actualClass, subject: actualSubject, chapter: actualChapter }
+          filter: { cls: actualClass, subject: actualSubject, chapter: actualChapter },
+          ...quizOverrides
         });
         return;
       }
@@ -1229,7 +1243,7 @@ async function startTelegramGroupQuiz(chatId, room, io, language = "both", optio
   const saved = await getState(room, bank);
   const candidates = filterQuestionBank(bank, options.filter || saved.filter || {});
   if (!candidates.length) throw new Error("चुने गए Class/Subject/Chapter में Question Bank का कोई सवाल नहीं मिला।");
-  const telegramQuestionCount = Number(options.count || saved.telegramQuizQuestionCount || candidates.length);
+  const telegramQuestionCount = Number(options.count ?? saved.telegramQuizQuestionCount ?? candidates.length);
   if (!Number.isInteger(telegramQuestionCount) || telegramQuestionCount < 1) {
     throw new Error("पहले /setquestions से Telegram quiz के सवालों की संख्या सेट करें।");
   }
@@ -1240,8 +1254,8 @@ async function startTelegramGroupQuiz(chatId, room, io, language = "both", optio
   const previousRun = activeQuizRuns.get(String(chatId));
   if (previousRun) await finishQuizRun(chatId, room, previousRun, true);
   const quizRoom = `${room}_${chatId}`;
-  const pqSeconds = Number(saved.telegramQuizTimePerQuestion || QUIZ_QUESTION_SECONDS);
-  const durationMinutes = Number(saved.telegramQuizDurationMinutes || 0);
+  const pqSeconds = Number(options.timePerQuestion ?? saved.telegramQuizTimePerQuestion ?? QUIZ_QUESTION_SECONDS);
+  const durationMinutes = Number(options.durationMinutes ?? saved.telegramQuizDurationMinutes ?? 0);
   const run = {
     room: quizRoom, questions: telegramQuestions, index: 0, quizIds: [],
     timer: null, countdownTimer: null, revealTimer: null, durationTimer: null,
@@ -1261,7 +1275,8 @@ async function startTelegramGroupQuiz(chatId, room, io, language = "both", optio
   await sendQuizQuestion(chatId, quizRoom, run);
   await telegram("sendMessage", {
     chat_id: chatId,
-    text: "✅ Telegram Group Quiz शुरू हो गया।\n🌐 भाषा: " + ({ hi: "हिन्दी", en: "English", both: "हिन्दी + English" }[language] || "हिन्दी + English") +
+    text: "✅ Telegram Group Quiz शुरू हो गया।\n📚 कुल प्रश्न: " + telegramQuestions.length +
+      "\n🌐 भाषा: " + ({ hi: "हिन्दी", en: "English", both: "हिन्दी + English" }[language] || "हिन्दी + English") +
       "\n⏱️ हर सवाल: " + pqSeconds + " सेकंड" +
       (durationMinutes > 0 ? "\nकुल अवधि: " + durationMinutes + " मिनट" : "")
   });
