@@ -81,7 +81,7 @@ async function handleAiChatMessage(chatId, senderId, rawText) {
   let answer = "";
 
   if (route.intent === "general") {
-    answer = await aiAssistant.answerStudyQuestion({ text: rawText, history: session.history });
+    answer = escapeHtml(await aiAssistant.answerStudyQuestion({ text: rawText, history: session.history }));
   } else if (!isAuthorizedAdmin(senderId)) {
     answer = "🔒 Question Bank की जानकारी और बदलाव केवल authorized classroom admin के लिए उपलब्ध हैं। सामान्य पढ़ाई के सवाल पूछ सकते हैं।";
   } else if (route.intent === "database_stats") {
@@ -157,18 +157,22 @@ async function handleAiChatMessage(chatId, senderId, rawText) {
       answer = "MCQ generate करने के लिए Class, Subject और Chapter बताएं। उदाहरण: <code>Class 10 Science Electricity के 25 MCQ बनाओ</code>";
     } else {
       const bank = await db.getQuestions();
-      if (hasExistingChapterQuestions(bank, route.cls, route.subject, route.chapter)) {
-        answer = "⏭️ " + escapeHtml(route.cls + " / " + route.subject + " / " + route.chapter) +
-          " में पहले से प्रश्न मौजूद हैं। Duplicate से बचने के लिए यह chapter generate नहीं किया गया।";
-      } else {
-        await telegram("sendMessage", { chat_id: chatId, text: "⏳ " + route.count + " MCQ तैयार किए जा रहे हैं…" });
-        const generated = await gemini.generateQuestions({
-          cls: route.cls, subject: route.subject, chapter: route.chapter,
-          count: route.count, difficulty: route.difficulty, language: route.language
-        });
-        await createAiPreview(chatId, generated, route.cls, route.subject, route.chapter, true);
-        answer = "✅ " + generated.length + " MCQ का preview भेज दिया है। Save करने के लिए preview में <b>Confirm & Save</b> दबाएं।";
-      }
+      const existingCount = bank.filter(q =>
+        normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(route.cls).toLowerCase() &&
+        String(q.subject || "").trim().toLowerCase() === route.subject.toLowerCase() &&
+        normalizeAiChapter(q.chapter) === normalizeAiChapter(route.chapter)
+      ).length;
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "⏳ " + route.count + " MCQ तैयार किए जा रहे हैं…" +
+          (existingCount ? "\nइस chapter में " + existingCount + " पुराने questions हैं; वे सुरक्षित रहेंगे और duplicate नए questions skip होंगे।" : "")
+      });
+      const generated = await gemini.generateQuestions({
+        cls: route.cls, subject: route.subject, chapter: route.chapter,
+        count: route.count, difficulty: route.difficulty, language: route.language
+      });
+      await createAiPreview(chatId, generated, route.cls, route.subject, route.chapter, true);
+      answer = "✅ " + generated.length + " MCQ का preview भेज दिया है। Save करने के लिए preview में <b>Confirm & Save</b> दबाएं।";
     }
   }
 
@@ -1246,7 +1250,8 @@ async function handleUpdate(update, io) {
     await reply(chatId, "AI Chat बंद कर दिया गया। दोबारा शुरू करने के लिए /ai भेजें।", secondKeyboard);
     return;
   }
-  if (aiChatSessions.has(aiKey) && rawText && !rawText.startsWith("/")) {
+  const isExistingMenuButton = ["🏠 Home", "📂 Tools Menu", "🎓 Select Questions", "▶️ Next", "◀️ Previous", "👁 Show Answer", "🙈 Hide Answer", "✨ Generate Questions", "📲 Start Group Quiz", "📊 Download Reports", "💾 Backup", "♻️ Restore", "📄 CSV Help", "📥 CSV Template", "⬅️ Main Menu", "⬅️ Back"].includes(rawText);
+  if (aiChatSessions.has(aiKey) && rawText && !rawText.startsWith("/") && !isExistingMenuButton) {
     try {
       await handleAiChatMessage(chatId, senderId, rawText);
     } catch (error) {
