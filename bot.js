@@ -77,6 +77,25 @@ async function handleAiChatMessage(chatId, senderId, rawText) {
   const session = aiChatSessions.get(key) || { history: [], startedAt: Date.now() };
   aiChatSessions.set(key, session);
   await telegram("sendChatAction", { chat_id: chatId, action: "typing" });
+
+  // Handle "I don't know the chapter name" locally, using conversation context.
+  // This avoids an unnecessary LLM router call and opens the chapter picker directly.
+  if (isUnknownChapterRequest(rawText)) {
+    const contextText = [...session.history.map(item => String(item.content || "")), rawText].join("\\n");
+    const classMatch = contextText.match(/\\bclass\\s*(\\d{1,2})\\b/i) || contextText.match(/कक्षा\\s*(\\d{1,2})/);
+    const subject = /science|विज्ञान/i.test(contextText) ? "Science" : "";
+    if (classMatch && subject) {
+      const cls = normalizeAiClass(classMatch[1]);
+      const flow = { stage: "subject", cls, subject, createdAt: Date.now() };
+      await showAiChapterSelection(chatId, null, flow);
+      session.history.push({ role: "user", content: rawText });
+      session.history.push({ role: "assistant", content: "Class " + cls + " Science के chapters दिखाए गए हैं। किसी chapter को चुनें।" });
+      session.history = session.history.slice(-12);
+      aiChatSessions.set(key, session);
+      return;
+    }
+  }
+
   const route = await aiAssistant.classify({ text: rawText, history: session.history });
   let answer = "";
 
@@ -130,7 +149,7 @@ async function handleAiChatMessage(chatId, senderId, rawText) {
     if (!route.cls || !route.subject) {
       answer = "कृपया Class और Subject बताएं। उदाहरण: <code>Class 10 Science के chapters बताओ</code>";
     } else {
-      const chapters = await db.getSyllabusChapters(route.cls, route.subject);
+      const chapters = await getAiSyllabusChapters(route.cls, route.subject);
       answer = chapters.length
         ? "📖 <b>" + escapeHtml(route.cls + " / " + route.subject) + " Chapters</b>\n" +
           chapters.map((item,i) => (i+1) + ". " + escapeHtml(item.chapter)).join("\n")
@@ -652,6 +671,50 @@ function normalizeAiChapter(value) {
   return String(value || "").toLowerCase().normalize("NFKD")
     .replace(/[–—-]/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
+
+const NCERT_CLASS9_SCIENCE_2026_CHAPTERS = [
+  "Exploration: Entering the World of Secondary Science",
+  "Cell: The Building Block of Life",
+  "Tissues in Action",
+  "Describing Motion Around Us",
+  "Exploring Mixtures and their Separation",
+  "How Forces Affect Motion",
+  "Work, Energy, and Simple Machines",
+  "Journey Inside the Atom",
+  "Atomic Foundations of Matter",
+  "Sound Waves: Characteristics and Applications",
+  "Reproduction: How Life Continues",
+  "Patterns in Life: Diversity and Classification",
+  "Earth as a System: Energy, Matter and Life"
+].map((chapter, index) => ({
+  class_name: "Class 9", subject: "Science", chapter,
+  chapter_number: index + 1, curriculum_version: "NCERT 2026-27"
+}));
+
+async function getAiSyllabusChapters(className = "", subject = "") {
+  const cls = className ? normalizeAiClass(className) : "";
+  const rows = await db.getSyllabusChapters(cls, subject);
+  const isClass9 = !cls || normalizeAiClass(cls).toLowerCase() === "class 9";
+  const isScience = !subject || String(subject).trim().toLowerCase() === "science";
+  if (isClass9 && isScience) {
+    const hasClass9Science = rows.some(row =>
+      normalizeAiClass(row.class_name).toLowerCase() === "class 9" &&
+      String(row.subject || "").trim().toLowerCase() === "science"
+    );
+    if (!hasClass9Science) {
+      const fallback = NCERT_CLASS9_SCIENCE_2026_CHAPTERS;
+      if (!cls && !subject) return [...rows, ...fallback];
+      if (cls && isScience) return fallback;
+      if (cls && !subject) return fallback;
+    }
+  }
+  return rows;
+}
+
+function isUnknownChapterRequest(text) {
+  const value = String(text || "").toLowerCase();
+  return /chapter/.test(value) && /(pata\s*nahi|pata\s*nahin|malum\s*nahi|maaloom\s*nahi|naam\s*nahi|don't\s*know|do\s*not\s*know)/i.test(value);
+}
 const AI_CHAPTER_ALIASES = [
   { cls: "Class 10", canonical: "Life Processes", aliases: ["Biological Processes"] },
   { cls: "Class 10", canonical: "How do Organisms Reproduce?", aliases: ["How Organisms Reproduce"] },
@@ -694,7 +757,7 @@ async function editAiFlowPrompt(chatId, messageId, text, replyMarkup) {
   });
 }
 async function showAiClassSelection(chatId, messageId) {
-  const catalog = await db.getSyllabusChapters();
+  const catalog = await getAiSyllabusChapters();
   const classes = [...new Set(catalog.map(row => normalizeAiClass(row.class_name)))].sort((a,b) => Number(a.replace(/\D/g,"")) - Number(b.replace(/\D/g,"")));
   if (!classes.length) throw new Error("Syllabus chapter catalog खाली है।");
   const session = { stage: "class", classes, createdAt: Date.now() };
@@ -703,7 +766,7 @@ async function showAiClassSelection(chatId, messageId) {
     "✨ <b>AI Question Generator</b>\nपहले Class चुनें:", aiFlowKeyboard(classes, "class", x => "🎓 " + x));
 }
 async function showAiSubjectSelection(chatId, messageId, session) {
-  const catalog = await db.getSyllabusChapters(session.cls);
+  const catalog = await getAiSyllabusChapters(session.cls);
   const subjects = [...new Set(catalog.map(row => String(row.subject || "").trim()).filter(Boolean))];
   session.stage = "subject"; session.subjects = subjects;
   aiGenerationFlows.set(String(chatId), session);
@@ -712,7 +775,7 @@ async function showAiSubjectSelection(chatId, messageId, session) {
 }
 async function showAiChapterSelection(chatId, messageId, session) {
   const [catalog, bank] = await Promise.all([
-    db.getSyllabusChapters(session.cls, session.subject), db.getQuestions()
+    getAiSyllabusChapters(session.cls, session.subject), db.getQuestions()
   ]);
   const skipped = catalog.filter(row => hasExistingChapterQuestions(bank, session.cls, session.subject, row.chapter));
   const available = catalog.filter(row => !hasExistingChapterQuestions(bank, session.cls, session.subject, row.chapter));
