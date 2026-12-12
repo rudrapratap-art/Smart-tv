@@ -30,6 +30,7 @@ test("question reads continue through a server-side five-row cap", async () => {
     });
   };
   try {
+    db.invalidateQuestionsCache();
     const questions = await db.getQuestions();
     assert.equal(questions.length, 1045);
     assert.equal(questions[0].id, "1");
@@ -38,6 +39,32 @@ test("question reads continue through a server-side five-row cap", async () => {
     assert.equal(ranges[0], "0-499");
     assert.equal(ranges[1], "5-504");
   } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test("question bank reads are briefly cached to avoid repeated full-table pagination", async () => {
+  const originalFetch = global.fetch;
+  let calls = 0;
+  global.fetch = async () => {
+    calls += 1;
+    return new Response(JSON.stringify([{
+      id: "cached-q", cls: "Class 10", subject: "Science", chapter: "Light",
+      hi: "Question", en: "", opts: ["A", "B", "C", "D"], answer: 0
+    }]), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "Content-Range": "0-0/1" }
+    });
+  };
+  try {
+    db.invalidateQuestionsCache();
+    const first = await db.getQuestions();
+    const second = await db.getQuestions();
+    assert.equal(first.length, 1);
+    assert.equal(second.length, 1);
+    assert.equal(calls, 1);
+  } finally {
+    db.invalidateQuestionsCache();
     global.fetch = originalFetch;
   }
 });
@@ -143,6 +170,7 @@ test("pagination does not stop early when Content-Range total is unknown", async
     });
   };
   try {
+    db.invalidateQuestionsCache();
     const questions = await db.getQuestions();
     assert.equal(questions.length, 23);
     assert.equal(ranges.length, 6);
