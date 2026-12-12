@@ -1485,7 +1485,15 @@ async function handleUpdate(update, io) {
             pendingAiGroupQuizzes.delete(String(chatId));
           } catch (error) {
             pending.stage = "confirm";
-            throw error;
+            await telegram("editMessageReplyMarkup", {
+              chat_id: chatId, message_id: callback.message.message_id,
+              reply_markup: { inline_keyboard: [[
+                { text: "✅ Confirm & Start", callback_data: "aiq:confirm" },
+                { text: "❌ Cancel", callback_data: "aiq:cancel" }
+              ]] }
+            }).catch(() => {});
+            await reply(chatId, "⚠️ Quiz शुरू नहीं हो पाया: " + escapeHtml(error.message) + "\nसेटिंग जाँचकर फिर Confirm करें।", secondKeyboard);
+            return;
           }
           return;
         }
