@@ -27,6 +27,10 @@ Set these in Render Dashboard → your Web Service → Environment:
 
 ## Telegram commands
 - `/start` or `/help` — help
+- `/ai` — start Smart Classroom AI Assistant chat (general study tutor + question-bank assistant)
+- `/aistop` — stop AI chat mode
+- AI chat can answer study questions, report total/subject/class/chapter question counts, list syllabus chapters, search saved questions, and generate additional MCQs.
+- Database reads and MCQ generation are admin-only. Generated questions are shown in a preview; they are saved only after an authorized admin presses **Confirm & Save**. Existing questions are preserved and exact duplicates are skipped.
 - `/ai` — start the conversational Smart Classroom AI Assistant (general study tutor + question-bank queries)
 - `/aistop` — stop AI chat mode
 - `/status` — room and current question
