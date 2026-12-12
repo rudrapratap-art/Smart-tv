@@ -902,7 +902,7 @@ async function getAiSyllabusChapters(className = "", subject = "") {
 
 async function resolveCanonicalAiChapter(className, subject, chapterValue) {
   const raw = String(chapterValue || "").trim();
-  const ordinal = raw.match(/^(?:chapter|ch|अध्याय)?\\s*(?:no\\.?\\s*)?(\\d{1,2})(?:st|nd|rd|th)?$/i);
+  const ordinal = raw.match(/^(?:chapter|ch|अध्याय)?\s*(?:no\.?\s*)?(\d{1,2})(?:st|nd|rd|th)?$/i);
   if (!ordinal) return raw;
   const number = Number(ordinal[1]);
   const chapters = await getAiSyllabusChapters(className, subject);
@@ -1560,7 +1560,7 @@ async function handleUpdate(update, io) {
         const subjectValue = canonicalValue(rawSubject, existing.filter(q => String(q.cls) === classValue).map(q => q.subject));
         const rawChapter = String(pendingAi.chapter || pendingAi.questions[0]?.chapter || "").trim();
         const chapterValue = await resolveCanonicalAiChapter(classValue, subjectValue, rawChapter);
-        if (/^(?:chapter|ch|अध्याय)?\\s*\\d{1,2}(?:st|nd|rd|th)?$/i.test(rawChapter) && chapterValue === rawChapter) {
+        if (/^(?:chapter|ch|अध्याय)?\s*\d{1,2}(?:st|nd|rd|th)?$/i.test(rawChapter) && chapterValue === rawChapter) {
           throw new Error("केवल Chapter number save नहीं किया जा सकता। पहले syllabus से सही chapter name resolve करें।");
         }
         const normalized = pendingAi.questions.map((q, i) => ({
