@@ -1316,7 +1316,14 @@ async function handleUpdate(update, io) {
     return;
   }
   const isExistingMenuButton = ["🏠 Home", "📂 Tools Menu", "🎓 Select Questions", "▶️ Next", "◀️ Previous", "👁 Show Answer", "🙈 Hide Answer", "✨ Generate Questions", "📲 Start Group Quiz", "📊 Download Reports", "💾 Backup", "♻️ Restore", "📄 CSV Help", "📥 CSV Template", "⬅️ Main Menu", "⬅️ Back"].includes(rawText);
-  if (aiChatSessions.has(aiKey) && rawText && !rawText.startsWith("/") && !isExistingMenuButton) {
+  // Keyboard selection choices are navigation, never AI chat messages.
+  const isQuestionSelectionChoice = /^(?:🏫 |📘 |📖 )/.test(rawText);
+  const isQuestionNavigation = isExistingMenuButton || isQuestionSelectionChoice ||
+    rawText === "🎓 Select Questions" || rawText === "✨ Generate Questions";
+  if (aiChatSessions.has(aiKey) && isQuestionNavigation) {
+    aiChatSessions.delete(aiKey);
+  }
+  if (aiChatSessions.has(aiKey) && rawText && !rawText.startsWith("/") && !isQuestionNavigation) {
     try {
       await handleAiChatMessage(chatId, senderId, rawText);
     } catch (error) {
@@ -1365,11 +1372,13 @@ async function handleUpdate(update, io) {
     const arg = rest.join(" ").trim();
 
     if (command === "/aigenerate") {
+      aiChatSessions.delete(aiKey);
       aiGenerationFlows.delete(String(chatId));
       await showAiClassSelection(chatId);
       return;
     }
     if (command === "/select") {
+      aiChatSessions.delete(aiKey);
       selectionSessions.delete(String(chatId));
       await showClassSelection(chatId, await db.getQuestions());
       return;
