@@ -236,7 +236,7 @@
     stopTimer(); state.questions=[]; state.attemptId=""; state.submitting=false; showPanel("setupPanel"); $("historyPanel").classList.remove("hidden");
   }
   function resetToSetup() {
-    stopTimer(); state.questions=[]; state.submitting=false; showPanel("setupPanel"); $("historyPanel").classList.remove("hidden");
+    stopTimer(); state.questions=[]; state.attemptId=""; state.submitting=false; showPanel("setupPanel"); $("historyPanel").classList.remove("hidden");
     window.scrollTo({top:0,behavior:"smooth"});
   }
   async function init() {
