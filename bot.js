@@ -154,7 +154,7 @@ async function sendAiChatAnswer(chatId, answer) {
   for (const line of String(answer || "").split("\n")) {
     if (line.length > maxLength) {
       if (current) { chunks.push(current); current = ""; }
-      const tokens = line.match(/&(?:amp|lt|gt|quot|#39);|<[^>]*>|[\\s\\S]/g) || [];
+      const tokens = line.match(/&(?:amp|lt|gt|quot|#39);|<[^>]*>|[\s\S]/g) || [];
       let part = "";
       for (const token of tokens) {
         if (part.length + token.length > maxLength && part) { chunks.push(part); part = ""; }
