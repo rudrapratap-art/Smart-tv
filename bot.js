@@ -42,6 +42,7 @@ const secondKeyboard = {
     [{ text: "📲 Start Group Quiz" }],
     [{ text: "📊 Download Reports" }],
     [{ text: "✨ Generate Questions" }],
+    [{ text: "🤖 AI Assistant – Chat" }],
     [{ text: "💾 Backup" }, { text: "♻️ Restore" }],
     [{ text: "📄 CSV Help" }, { text: "📥 CSV Template" }],
     [{ text: "⬅️ Main Menu" }]
@@ -64,6 +65,107 @@ const pendingCsvImports = new Map();
 const pendingRestores = new Map();
 const pendingAiGenerations = new Map();
 const aiGenerationFlows = new Map();
+const aiChatSessions = new Map();
+const aiAssistant = require("./lib/ai-assistant");
+
+function aiSessionKey(chatId, userId) {
+  return String(chatId) + ":" + String(userId);
+}
+
+async function handleAiChatMessage(chatId, senderId, rawText) {
+  const key = aiSessionKey(chatId, senderId);
+  const session = aiChatSessions.get(key) || { history: [], startedAt: Date.now() };
+  aiChatSessions.set(key, session);
+  await telegram("sendChatAction", { chat_id: chatId, action: "typing" });
+  const route = await aiAssistant.classify({ text: rawText, history: session.history });
+  let answer = "";
+
+  if (route.intent === "general") {
+    answer = await aiAssistant.answerStudyQuestion({ text: rawText, history: session.history });
+  } else if (!isAuthorizedAdmin(senderId)) {
+    answer = "🔒 Question Bank की जानकारी और बदलाव केवल authorized classroom admin के लिए उपलब्ध हैं। सामान्य पढ़ाई के सवाल पूछ सकते हैं।";
+  } else if (route.intent === "database_stats") {
+    const bank = await db.getQuestions();
+    const classes = [...new Set(bank.map(q => String(q.cls || "").trim()).filter(Boolean))].sort();
+    const lines = classes.map(cls => {
+      const rows = bank.filter(q => String(q.cls || "").trim().toLowerCase() === cls.toLowerCase());
+      return "• " + escapeHtml(cls) + ": <b>" + rows.length + "</b>";
+    });
+    answer = "📊 <b>Smart Classroom Question Bank</b>\nकुल प्रश्न: <b>" + bank.length + "</b>\n" +
+      (lines.length ? lines.join("\n") : "अभी कोई प्रश्न सेव नहीं है।");
+  } else if (route.intent === "chapter_stats") {
+    if (!route.cls || !route.subject) {
+      answer = "कृपया Class और Subject भी बताएं। उदाहरण: <code>Class 10 Science में कितने प्रश्न हैं?</code>";
+    } else {
+      const bank = await db.getQuestions();
+      const rows = bank.filter(q =>
+        normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(route.cls).toLowerCase() &&
+        String(q.subject || "").trim().toLowerCase() === route.subject.toLowerCase() &&
+        (!route.chapter || normalizeAiChapter(q.chapter) === normalizeAiChapter(route.chapter))
+      );
+      if (route.chapter) {
+        answer = "📚 <b>" + escapeHtml(route.cls + " / " + route.subject + " / " + route.chapter) +
+          "</b>\nकुल प्रश्न: <b>" + rows.length + "</b>";
+      } else {
+        const grouped = new Map();
+        for (const q of rows) grouped.set(q.chapter || "Unknown", (grouped.get(q.chapter || "Unknown") || 0) + 1);
+        answer = "📚 <b>" + escapeHtml(route.cls + " / " + route.subject) + "</b>\nकुल प्रश्न: <b>" + rows.length + "</b>\n" +
+          ([...grouped.entries()].sort((a,b) => a[0].localeCompare(b[0])).map(([chapter,count]) =>
+            "• " + escapeHtml(chapter) + ": <b>" + count + "</b>").join("\n") || "इस selection में प्रश्न नहीं मिले।");
+      }
+    }
+  } else if (route.intent === "list_chapters") {
+    if (!route.cls || !route.subject) {
+      answer = "कृपया Class और Subject बताएं। उदाहरण: <code>Class 10 Science के chapters बताओ</code>";
+    } else {
+      const chapters = await db.getSyllabusChapters(route.cls, route.subject);
+      answer = chapters.length
+        ? "📖 <b>" + escapeHtml(route.cls + " / " + route.subject) + " Chapters</b>\n" +
+          chapters.map((item,i) => (i+1) + ". " + escapeHtml(item.chapter)).join("\n")
+        : "इस Class और Subject के लिए syllabus chapter नहीं मिला।";
+    }
+  } else if (route.intent === "search_questions") {
+    const term = route.search || rawText.replace(/\b(find|search|show|question|questions|from|in|का|की|के|प्रश्न|सवाल|ढूंढो|दिखाओ)\b/gi, " ").trim();
+    if (term.length < 2) {
+      answer = "किस topic, chapter या शब्द से प्रश्न खोजने हैं? उदाहरण: <code>Electricity के questions खोजो</code>";
+    } else {
+      const bank = await db.getQuestions();
+      const needle = term.toLocaleLowerCase();
+      const found = bank.filter(q => [q.cls,q.subject,q.chapter,q.hi,q.en].some(value =>
+        String(value || "").toLocaleLowerCase().includes(needle)
+      )).slice(0, 8);
+      answer = found.length
+        ? "🔎 <b>मिले हुए प्रश्न: " + found.length + (found.length === 8 ? " (पहले 8)" : "") + "</b>\n\n" +
+          found.map((q,i) => (i+1) + ". <b>" + escapeHtml(q.cls + " / " + q.subject + " / " + q.chapter) +
+            "</b>\n" + escapeHtml(q.hi || q.en)).join("\n\n")
+        : "इस शब्द से कोई प्रश्न नहीं मिला: " + escapeHtml(term);
+    }
+  } else if (route.intent === "generate_questions") {
+    if (!route.cls || !route.subject || !route.chapter) {
+      answer = "MCQ generate करने के लिए Class, Subject और Chapter बताएं। उदाहरण: <code>Class 10 Science Electricity के 25 MCQ बनाओ</code>";
+    } else {
+      const bank = await db.getQuestions();
+      if (hasExistingChapterQuestions(bank, route.cls, route.subject, route.chapter)) {
+        answer = "⏭️ " + escapeHtml(route.cls + " / " + route.subject + " / " + route.chapter) +
+          " में पहले से प्रश्न मौजूद हैं। Duplicate से बचने के लिए यह chapter generate नहीं किया गया।";
+      } else {
+        await telegram("sendMessage", { chat_id: chatId, text: "⏳ " + route.count + " MCQ तैयार किए जा रहे हैं…" });
+        const generated = await gemini.generateQuestions({
+          cls: route.cls, subject: route.subject, chapter: route.chapter,
+          count: route.count, difficulty: route.difficulty, language: route.language
+        });
+        await createAiPreview(chatId, generated, route.cls, route.subject, route.chapter);
+        answer = "✅ " + generated.length + " MCQ का preview भेज दिया है। Save करने के लिए preview में <b>Confirm & Save</b> दबाएं।";
+      }
+    }
+  }
+
+  session.history.push({ role: "user", content: rawText });
+  session.history.push({ role: "assistant", content: answer.replace(/<[^>]*>/g, "").slice(0, 1800) });
+  session.history = session.history.slice(-12);
+  aiChatSessions.set(key, session);
+  if (answer) await reply(chatId, answer, secondKeyboard);
+}
 
 const activeQuizRuns = new Map();
 const QUIZ_QUESTION_SECONDS = 30;
