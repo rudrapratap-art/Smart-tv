@@ -67,16 +67,186 @@ const pendingAiGenerations = new Map();
 const aiGenerationFlows = new Map();
 const aiChatSessions = new Map();
 const aiAssistant = require("./lib/ai-assistant");
+const aiIntents = require("./lib/ai-intents");
+const practiceSessions = new Map();
+const activePracticeTokens = new Map();
 
 function aiSessionKey(chatId, userId) {
   return String(chatId) + ":" + String(userId);
 }
 
-async function handleAiChatMessage(chatId, senderId, rawText) {
+function practiceSessionKey(chatId, userId) {
+  return String(chatId) + ":" + String(userId);
+}
+
+async function sendRandomPracticeQuestion(chatId, senderId, filters = {}) {
+  const bank = await db.getQuestions();
+  let candidates = bank.filter(q =>
+    Array.isArray(q.opts) && q.opts.length === 4 &&
+    q.opts.every(option => String(option ?? "").trim()) &&
+    Number.isInteger(Number(q.answer)) && Number(q.answer) >= 0 && Number(q.answer) <= 3 &&
+    (String(q.hi || "").trim() || String(q.en || "").trim())
+  );
+  if (filters.cls) candidates = candidates.filter(q =>
+    normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(filters.cls).toLowerCase()
+  );
+  if (filters.subject) candidates = candidates.filter(q =>
+    String(q.subject || "").trim().toLowerCase() === filters.subject.toLowerCase()
+  );
+  if (filters.chapter) candidates = candidates.filter(q =>
+    normalizeAiChapter(q.chapter) === normalizeAiChapter(filters.chapter)
+  );
+  if (!candidates.length) {
+    const scope = [filters.cls, filters.subject, filters.chapter].filter(Boolean).join(" / ");
+    await reply(chatId, "इस selection में Question Bank का कोई valid MCQ नहीं मिला" +
+      (scope ? ": " + escapeHtml(scope) : "") +
+      "। किसी दूसरे Class/Subject का नाम बताएं या Question Bank में सवाल जोड़ें।", secondKeyboard);
+    return false;
+  }
+
+  const key = practiceSessionKey(chatId, senderId);
+  const session = practiceSessions.get(key) || { filters, seenIds: [] };
+  session.filters = filters;
+  const seen = new Set(session.seenIds.map(String));
+  let available = candidates.filter(q => !seen.has(String(q.id)));
+  if (!available.length) {
+    session.seenIds = [];
+    available = candidates;
+  }
+  const question = available[Math.floor(Math.random() * available.length)];
+  session.seenIds.push(String(question.id));
+  session.seenIds = session.seenIds.slice(-Math.min(30, candidates.length));
+  practiceSessions.set(key, session);
+
+  const token = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const questionText = [question.hi, question.en]
+    .map(value => String(value || "").trim())
+    .filter((value, index, all) => value && all.indexOf(value) === index)
+    .join("\n\n");
+  const options = question.opts.map((option, index) => ({
+    text: String.fromCharCode(65 + index),
+    callback_data: "practice_answer:" + token + ":" + index
+  }));
+  const inlineKeyboard = [];
+  for (let i = 0; i < options.length; i += 2) inlineKeyboard.push(options.slice(i, i + 2));
+  const scope = [question.cls, question.subject, question.chapter].filter(Boolean).join(" • ");
+  const messageText = "🎯 <b>Random MCQ Practice</b>\n" +
+    "📚 " + escapeHtml(scope) + "\n\n" +
+    "<b>" + escapeHtml(questionText) + "</b>\n\n" +
+    question.opts.map((option, index) =>
+      "<b>" + String.fromCharCode(65 + index) + ".</b> " + escapeHtml(option)
+    ).join("\n");
+  activePracticeTokens.set(token, {
+    ownerKey: key, chatId: String(chatId), userId: String(senderId),
+    question, messageText, filters, createdAt: Date.now(), answered: false
+  });
+  await telegram("sendMessage", {
+    chat_id: chatId, text: messageText, parse_mode: "HTML",
+    reply_markup: { inline_keyboard: inlineKeyboard }
+  });
+  return true;
+}
+
+async function sendAiChatAnswer(chatId, answer) {
+  const maxLength = 3500;
+  const chunks = [];
+  let current = "";
+  for (const line of String(answer || "").split("\n")) {
+    if (line.length > maxLength) {
+      if (current) { chunks.push(current); current = ""; }
+      const tokens = line.match(/&(?:amp|lt|gt|quot|#39);|<[^>]*>|[\\s\\S]/g) || [];
+      let part = "";
+      for (const token of tokens) {
+        if (part.length + token.length > maxLength && part) { chunks.push(part); part = ""; }
+        part += token;
+      }
+      if (part) chunks.push(part);
+      continue;
+    }
+    if (current && current.length + line.length + 1 > maxLength) {
+      chunks.push(current);
+      current = line;
+    } else {
+      current += (current ? "\n" : "") + line;
+    }
+  }
+  if (current) chunks.push(current);
+  if (!chunks.length) return;
+  await reply(chatId, chunks[0], secondKeyboard);
+  for (const chunk of chunks.slice(1)) {
+    await telegram("sendMessage", {
+      chat_id: chatId, text: chunk, parse_mode: "HTML",
+      disable_web_page_preview: true
+    });
+  }
+}
+
+async function handleAiChatMessage(chatId, senderId, rawText, chatType = "private") {
   const key = aiSessionKey(chatId, senderId);
   const session = aiChatSessions.get(key) || { history: [], startedAt: Date.now() };
   aiChatSessions.set(key, session);
   await telegram("sendChatAction", { chat_id: chatId, action: "typing" });
+
+  const quizAction = aiIntents.detectGroupQuizCommand(rawText);
+  if (quizAction) {
+    if (!isAuthorizedAdmin(senderId)) {
+      await reply(chatId, "🔒 Group Quiz को AI से शुरू या बंद करने का अधिकार केवल authorized admin के पास है।", secondKeyboard);
+      return;
+    }
+    const targetChatId = ["group", "supergroup"].includes(chatType)
+      ? String(chatId)
+      : String(process.env.TELEGRAM_GROUP_CHAT_ID || "").trim();
+    if (!targetChatId) {
+      await reply(chatId, "📲 AI से Group Quiz चलाने के लिए Group में Bot खोलकर /ai भेजें, फिर लिखें: <code>Group Quiz Start</code>।\nPrivate Chat से चलाना हो तो Render में TELEGRAM_GROUP_CHAT_ID सेट करें।", secondKeyboard);
+      return;
+    }
+    if (quizAction === "start") {
+      await telegram("sendMessage", {
+        chat_id: targetChatId,
+        text: "🌐 <b>AI Assistant: Group Quiz की भाषा चुनें</b>\nकिस भाषा में प्रश्न और विकल्प दिखाने हैं?",
+        parse_mode: "HTML",
+        reply_markup: { inline_keyboard: [
+          [{ text: "🇮🇳 हिन्दी", callback_data: "quiz_lang:hi" }, { text: "🇬🇧 English", callback_data: "quiz_lang:en" }],
+          [{ text: "🌐 हिन्दी + English", callback_data: "quiz_lang:both" }]
+        ] }
+      });
+      if (targetChatId !== String(chatId)) {
+        await reply(chatId, "✅ Group में Quiz की language selection भेज दी गई है। Group में जाकर भाषा चुनें।", secondKeyboard);
+      }
+    } else {
+      const activeRun = activeQuizRuns.get(targetChatId);
+      const activeQuiz = await db.getActiveTelegramQuiz(targetChatId);
+      if (!activeRun && !activeQuiz) {
+        await reply(chatId, "अभी उस Telegram Group में कोई active Quiz नहीं है।", secondKeyboard);
+      } else if (activeRun) {
+        await finishQuizRun(targetChatId, DEFAULT_ROOM, activeRun, true);
+        if (targetChatId !== String(chatId)) await reply(chatId, "⏹ Group Quiz रोक दिया गया।", secondKeyboard);
+      } else {
+        await db.stopTelegramQuiz(activeQuiz.room || (DEFAULT_ROOM + "_" + targetChatId));
+        await db.stopTelegramQuizSession(targetChatId).catch(error => console.error("AI quiz session cleanup:", error.message));
+        await telegram("sendMessage", { chat_id: targetChatId, text: "⏹ <b>AI Assistant ने Group Quiz रोक दिया!</b>", parse_mode: "HTML" });
+        if (targetChatId !== String(chatId)) await reply(chatId, "⏹ Group Quiz रोक दिया गया।", secondKeyboard);
+      }
+    }
+    return;
+  }
+
+  if (aiIntents.isPracticeNextRequest(rawText)) {
+    const practice = practiceSessions.get(practiceSessionKey(chatId, senderId));
+    if (practice) {
+      await sendRandomPracticeQuestion(chatId, senderId, practice.filters);
+      return;
+    }
+  }
+  const practiceRequest = aiIntents.parseRandomPracticeRequest(rawText, session.history);
+  if (practiceRequest) {
+    await sendRandomPracticeQuestion(chatId, senderId, practiceRequest);
+    session.history.push({ role: "user", content: rawText });
+    session.history.push({ role: "assistant", content: "Question Bank से random MCQ practice शुरू की गई।" });
+    session.history = session.history.slice(-12);
+    aiChatSessions.set(key, session);
+    return;
+  }
 
   // Handle "I don't know the chapter name" locally, using conversation context.
   // This avoids an unnecessary LLM router call and opens the chapter picker directly.
@@ -199,7 +369,7 @@ async function handleAiChatMessage(chatId, senderId, rawText) {
   session.history.push({ role: "assistant", content: answer.replace(/<[^>]*>/g, "").slice(0, 1800) });
   session.history = session.history.slice(-12);
   aiChatSessions.set(key, session);
-  if (answer) await reply(chatId, answer, secondKeyboard);
+  if (answer) await sendAiChatAnswer(chatId, answer);
 }
 
 const activeQuizRuns = new Map();
@@ -221,6 +391,18 @@ async function persistQuizSession(chatId, run, phase = "asking") {
     active: true,
     // Keep recovery metadata in the existing text column: no DB migration required.
     status: JSON.stringify(metadata)
+  });
+}
+
+async function showQuizLanguagePrompt(chatId, prefix = "Quiz की भाषा चुनें") {
+  return telegram("sendMessage", {
+    chat_id: chatId,
+    text: "🌐 <b>" + escapeHtml(prefix) + "</b>\nकिस भाषा में प्रश्न और विकल्प दिखाने हैं?",
+    parse_mode: "HTML",
+    reply_markup: { inline_keyboard: [
+      [{ text: "🇮🇳 हिन्दी", callback_data: "quiz_lang:hi" }, { text: "🇬🇧 English", callback_data: "quiz_lang:en" }],
+      [{ text: "🌐 हिन्दी + English", callback_data: "quiz_lang:both" }]
+    ] }
   });
 }
 
@@ -1050,6 +1232,58 @@ async function handleUpdate(update, io) {
     const callback = update.callback_query;
     const chatId = callback.message?.chat?.id;
     const senderId = String(callback.from?.id || "");
+    if (String(callback.data || "").startsWith("practice_answer:")) {
+      const [, token, rawOption] = String(callback.data).split(":");
+      const practice = activePracticeTokens.get(token);
+      const selected = Number(rawOption);
+      if (!practice || practice.chatId !== String(chatId) || practice.userId !== senderId ||
+          Date.now() - practice.createdAt > 2 * 60 * 60 * 1000) {
+        await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "यह Practice Question expire हो गया है। नया सवाल माँगें।", show_alert: true });
+        activePracticeTokens.delete(token);
+        return;
+      }
+      if (practice.answered) {
+        await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "आपका जवाब पहले ही दर्ज हो चुका है।", show_alert: false });
+        return;
+      }
+      if (!Number.isInteger(selected) || selected < 0 || selected > 3) {
+        await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Invalid option", show_alert: true });
+        return;
+      }
+      practice.answered = true;
+      const correct = Number(practice.question.answer);
+      const correctLetter = ["A", "B", "C", "D"][correct];
+      const selectedLetter = ["A", "B", "C", "D"][selected];
+      await telegram("answerCallbackQuery", {
+        callback_query_id: callback.id,
+        text: selected === correct ? "✅ बिल्कुल सही!" : "❌ सही उत्तर " + correctLetter + " है",
+        show_alert: true
+      });
+      const resultText = practice.messageText +
+        "\n\n" + (selected === correct ? "🎉 <b>सही जवाब!</b>" : "❌ <b>गलत जवाब। आपका उत्तर: " + selectedLetter + "</b>") +
+        "\n✅ <b>सही उत्तर: " + correctLetter + ". " + escapeHtml(practice.question.opts[correct]) + "</b>" +
+        (practice.question.explain ? "\n💡 " + escapeHtml(practice.question.explain) : "");
+      await telegram("editMessageText", {
+        chat_id: chatId, message_id: callback.message.message_id,
+        text: resultText, parse_mode: "HTML",
+        reply_markup: { inline_keyboard: [[{ text: "➡️ अगला सवाल", callback_data: "practice_next:" + token }]] }
+      });
+      return;
+    }
+    if (String(callback.data || "").startsWith("practice_next:")) {
+      const token = String(callback.data).split(":")[1];
+      const practice = activePracticeTokens.get(token);
+      if (!practice || practice.chatId !== String(chatId) || practice.userId !== senderId ||
+          Date.now() - practice.createdAt > 2 * 60 * 60 * 1000 || !practice.answered) {
+        await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "अगला सवाल उपलब्ध नहीं है। नया सवाल माँगें।", show_alert: true });
+        activePracticeTokens.delete(token);
+        return;
+      }
+      activePracticeTokens.delete(token);
+      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "अगला सवाल…" });
+      await sendRandomPracticeQuestion(chatId, senderId, practice.filters);
+      return;
+    }
     if (String(callback.data || "").startsWith("aig:")) {
       if (!isAuthorizedAdmin(senderId)) {
         await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Unauthorized", show_alert: true });
@@ -1310,8 +1544,18 @@ async function handleUpdate(update, io) {
     await reply(chatId, "🤖 <b>Smart Classroom AI Assistant चालू है!</b>\nअब सामान्य पढ़ाई के सवाल पूछें या Question Bank के बारे में पूछें।\n\nउदाहरण:\n• Science में कुल कितने questions हैं?\n• Class 10 Science Electricity में कितने MCQ हैं?\n• Class 10 Science Electricity के 25 MCQ बनाओ\n• Thermodynamics का First Law समझाओ\n\nChat बंद करने के लिए /aistop भेजें।", secondKeyboard);
     return;
   }
+  if (aiCommand === "/practice") {
+    aiChatSessions.set(aiKey, { history: [], startedAt: Date.now() });
+    const filters = aiIntents.parseRandomPracticeRequest(rawText.replace(/^\/practice\s*/i, "random question"), []);
+    await sendRandomPracticeQuestion(chatId, senderId, filters || {});
+    return;
+  }
   if (aiCommand === "/aistop") {
     aiChatSessions.delete(aiKey);
+    practiceSessions.delete(practiceSessionKey(chatId, senderId));
+    for (const [token, practice] of activePracticeTokens) {
+      if (practice.ownerKey === practiceSessionKey(chatId, senderId)) activePracticeTokens.delete(token);
+    }
     await reply(chatId, "AI Chat बंद कर दिया गया। दोबारा शुरू करने के लिए /ai भेजें।", secondKeyboard);
     return;
   }
@@ -1325,7 +1569,7 @@ async function handleUpdate(update, io) {
   }
   if (aiChatSessions.has(aiKey) && rawText && !rawText.startsWith("/") && !isQuestionNavigation) {
     try {
-      await handleAiChatMessage(chatId, senderId, rawText);
+      await handleAiChatMessage(chatId, senderId, rawText, message.chat.type);
     } catch (error) {
       console.error("AI Assistant chat:", error.message);
       await reply(chatId, "⚠️ AI Assistant: " + escapeHtml(error.message) + "\nकृपया थोड़ी देर बाद फिर कोशिश करें।", secondKeyboard);
@@ -1465,15 +1709,7 @@ async function handleUpdate(update, io) {
         return;
       }
       if (!db.isConfigured()) throw new Error("Quiz के लिए Supabase configuration जरूरी है।");
-      await telegram("sendMessage", {
-        chat_id: chatId,
-        text: "🌐 <b>Quiz की भाषा चुनें</b>\nकिस भाषा में प्रश्न और विकल्प दिखाने हैं?",
-        parse_mode: "HTML",
-        reply_markup: { inline_keyboard: [
-          [{ text: "🇮🇳 हिन्दी", callback_data: "quiz_lang:hi" }, { text: "🇬🇧 English", callback_data: "quiz_lang:en" }],
-          [{ text: "🌐 हिन्दी + English", callback_data: "quiz_lang:both" }]
-        ] }
-      });
+      await showQuizLanguagePrompt(chatId);
       return;
     }
 
@@ -1727,6 +1963,7 @@ async function configureWebhook() {
       { command: "start", description: "Open Smart Classroom bot" },
       { command: "ai", description: "Start conversational AI Assistant" },
       { command: "aistop", description: "Stop AI chat mode" },
+      { command: "practice", description: "Start random MCQ practice from saved questions" },
       { command: "status", description: "Show classroom status" },
       { command: "select", description: "Select class, subject and chapter" },
       { command: "next", description: "Next question" },
