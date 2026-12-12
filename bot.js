@@ -1651,6 +1651,8 @@ async function configureWebhook() {
   await telegram("setMyCommands", {
     commands: [
       { command: "start", description: "Open Smart Classroom bot" },
+      { command: "ai", description: "Start conversational AI Assistant" },
+      { command: "aistop", description: "Stop AI chat mode" },
       { command: "status", description: "Show classroom status" },
       { command: "select", description: "Select class, subject and chapter" },
       { command: "next", description: "Next question" },
