@@ -461,7 +461,7 @@ if($("importCsv"))$("importCsv").onchange=async e=>{
    if(["A","B","C","D"].includes(answerText))answer=["A","B","C","D"].indexOf(answerText);
    else if(!Number.isFinite(answer)||!Number.isInteger(answer)||answer<0||answer>3)
     throw new Error(`Row ${i+2}: answer 0–3 या A/B/C/D होना चाहिए`);
-   return {id:Date.now()+i,cls:get(r,"class")||"Class 6",subject:get(r,"subject")||"Science",chapter:get(r,"chapter")||"General",hi:get(r,"hi"),en:get(r,"en"),opts:["A","B","C","D"].map(k=>get(r,k)),answer,explain:get(r,"explain")};
+   return {id:"csv-"+Date.now().toString(36)+"-"+i+"-"+Math.random().toString(36).slice(2,10),cls:get(r,"class")||"Class 6",subject:get(r,"subject")||"Science",chapter:get(r,"chapter")||"General",hi:get(r,"hi"),en:get(r,"en"),opts:["A","B","C","D"].map(k=>get(r,k)),answer,explain:get(r,"explain")};
   }).filter(q=>q.hi||q.en);
   if(!imported.length)throw new Error("CSV में valid questions नहीं मिले");
   const emptyOptions=imported.filter(q=>q.opts.some(v=>!v));
