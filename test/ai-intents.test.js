@@ -54,7 +54,7 @@ test("keeps default quiz settings when count and timer are omitted", () => {
 });
 
 test("stop request still takes precedence over quiz creation wording", () => {
-  assert.equal(detectGroupQuizCommand("Quiz bnad kr do"), "");
-  assert.equal(detectGroupQuizCommand("quiz bnad kr do band karo"), "stop");
+  assert.equal(detectGroupQuizCommand("Quiz bnad kr do"), "stop");
+  assert.equal(detectGroupQuizCommand("Quiz bana do"), "");
   assert.equal(detectGroupQuizCommand("quiz band kr do"), "stop");
 });
