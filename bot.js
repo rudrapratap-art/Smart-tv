@@ -154,7 +154,7 @@ async function handleAiChatMessage(chatId, senderId, rawText) {
           cls: route.cls, subject: route.subject, chapter: route.chapter,
           count: route.count, difficulty: route.difficulty, language: route.language
         });
-        await createAiPreview(chatId, generated, route.cls, route.subject, route.chapter);
+        await createAiPreview(chatId, generated, route.cls, route.subject, route.chapter, true);
         answer = "✅ " + generated.length + " MCQ का preview भेज दिया है। Save करने के लिए preview में <b>Confirm & Save</b> दबाएं।";
       }
     }
@@ -721,10 +721,10 @@ async function showAiCountSelection(chatId, messageId, session) {
     "📚 <b>" + escapeHtml(session.chapter.chapter) + "</b>\nकितने MCQ generate करने हैं?\nDefault: Medium difficulty · Hindi + English",
     aiFlowKeyboard(session.counts, "count", count => "📝 " + count + " Questions"));
 }
-async function createAiPreview(chatId, generated, cls, subject, chapter) {
+async function createAiPreview(chatId, generated, cls, subject, chapter, allowExistingChapter = false) {
   if (!Array.isArray(generated) || !generated.length) throw new Error("AI ने कोई valid question generate नहीं किया।");
   pendingAiGenerations.set(String(chatId), {
-    questions: generated, cls, subject, chapter, createdAt: Date.now()
+    questions: generated, cls, subject, chapter, allowExistingChapter, createdAt: Date.now()
   });
   const preview = generated.slice(0, 5).map((q,i) =>
     (i+1) + ". <b>" + escapeHtml(q.hi || q.en) + "</b>\n" +
@@ -1119,7 +1119,7 @@ async function handleUpdate(update, io) {
       await telegram("editMessageReplyMarkup", { chat_id: chatId, message_id: callback.message.message_id, reply_markup: { inline_keyboard: [] } });
       try {
         const existing = await db.getQuestions();
-        if (hasExistingChapterQuestions(existing, pendingAi.cls, pendingAi.subject, pendingAi.chapter)) {
+        if (!pendingAi.allowExistingChapter && hasExistingChapterQuestions(existing, pendingAi.cls, pendingAi.subject, pendingAi.chapter)) {
           await reply(chatId, "⏭️ Confirm करने से पहले इस chapter में questions मौजूद हो गए। Duplicate से बचने के लिए पूरा chapter skip किया गया; पुराने questions सुरक्षित हैं।", secondKeyboard);
           return;
         }
@@ -1223,7 +1223,7 @@ async function handleUpdate(update, io) {
   const rawText = String(message.text || "").trim();
   const isAdmin = isAuthorizedAdmin(senderId);
   const aiKey = aiSessionKey(chatId, senderId);
-  const aiCommand = rawText.split(/\\s+/)[0].split("@")[0].toLowerCase();
+  const aiCommand = rawText.split(/\s+/)[0].split("@")[0].toLowerCase();
   if (aiCommand === "/ai" || rawText === "🤖 AI Assistant – Chat") {
     aiChatSessions.set(aiKey, { history: [], startedAt: Date.now() });
     await reply(chatId, "🤖 <b>Smart Classroom AI Assistant चालू है!</b>\nअब सामान्य पढ़ाई के सवाल पूछें या Question Bank के बारे में पूछें।\n\nउदाहरण:\n• Science में कुल कितने questions हैं?\n• Class 10 Science Electricity में कितने MCQ हैं?\n• Class 10 Science Electricity के 25 MCQ बनाओ\n• Thermodynamics का First Law समझाओ\n\nChat बंद करने के लिए /aistop भेजें।", secondKeyboard);
