@@ -187,6 +187,51 @@ async function sendAiChatAnswer(chatId, answer) {
   }
 }
 
+async function showAiGroupQuizConfirmation(chatId, senderId, language, options = {}) {
+  const bank = await db.getQuestions();
+  const saved = await getState(DEFAULT_ROOM, bank);
+  const candidates = filterQuestionBank(bank, options.filter || {});
+  if (!candidates.length) throw new Error("चुने गए Class/Subject/Chapter में Question Bank का कोई सवाल नहीं मिला।");
+  const count = Number(options.count ?? saved.telegramQuizQuestionCount ?? candidates.length);
+  const timePerQuestion = Number(options.timePerQuestion ?? saved.telegramQuizTimePerQuestion ?? QUIZ_QUESTION_SECONDS);
+  const durationMinutes = Number(options.durationMinutes ?? saved.telegramQuizDurationMinutes ?? 0);
+  if (!Number.isInteger(count) || count < 1 || count > candidates.length) {
+    throw new Error("इस selection में केवल " + candidates.length + " सवाल उपलब्ध हैं। प्रश्नों की संख्या कम करें।");
+  }
+  if (!Number.isInteger(timePerQuestion) || timePerQuestion < 5 || timePerQuestion > 300) {
+    throw new Error("हर प्रश्न का समय 5 से 300 सेकंड के बीच होना चाहिए।");
+  }
+  if (!Number.isInteger(durationMinutes) || durationMinutes < 0 || durationMinutes > 480) {
+    throw new Error("Quiz की कुल अवधि 0 से 480 मिनट के बीच होनी चाहिए।");
+  }
+  const filter = options.filter || {};
+  const pending = {
+    userId: String(senderId), stage: "confirm", createdAt: Date.now(),
+    language, filter, count, timePerQuestion, durationMinutes
+  };
+  pendingAiGroupQuizzes.set(String(chatId), pending);
+  const languageLabel = ({ hi: "हिन्दी", en: "English", both: "हिन्दी + English" }[language] || "हिन्दी + English");
+  const details = [
+    "🧾 <b>Telegram Group Quiz — Confirmation</b>",
+    "🎓 Class: <b>" + escapeHtml(filter.cls || "All") + "</b>",
+    "📘 Subject: <b>" + escapeHtml(filter.subject || "All") + "</b>",
+    "📖 Chapter: <b>" + escapeHtml(filter.chapter || "All") + "</b>",
+    "📚 कुल प्रश्न: <b>" + count + "</b>",
+    "🌐 भाषा: <b>" + languageLabel + "</b>",
+    "⏱️ प्रति प्रश्न: <b>" + timePerQuestion + " सेकंड</b>",
+    "⌛ कुल अवधि: <b>" + (durationMinutes > 0 ? durationMinutes + " मिनट" : "कोई समय सीमा नहीं") + "</b>",
+    "",
+    "Quiz शुरू करने से पहले सेटिंग जाँच लें।"
+  ].join("\n");
+  await telegram("sendMessage", {
+    chat_id: chatId, text: details, parse_mode: "HTML",
+    reply_markup: { inline_keyboard: [[
+      { text: "✅ Confirm & Start", callback_data: "aiq:confirm" },
+      { text: "❌ Cancel", callback_data: "aiq:cancel" }
+    ]] }
+  });
+}
+
 async function handleAiChatMessage(chatId, senderId, rawText, chatType = "private", io) {
   const key = aiSessionKey(chatId, senderId);
   const session = aiChatSessions.get(key) || { history: [], startedAt: Date.now() };
@@ -245,7 +290,7 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
           if (!Number.isInteger(direct.durationMinutes) || direct.durationMinutes < 1 || direct.durationMinutes > 480) throw new Error("Quiz की कुल अवधि 1 से 480 मिनट के बीच रखें।");
           quizOverrides.durationMinutes = direct.durationMinutes;
         }
-        await startTelegramGroupQuiz(chatId, DEFAULT_ROOM, io, direct.language, {
+        await showAiGroupQuizConfirmation(chatId, senderId, direct.language, {
           filter: { cls: actualClass, subject: actualSubject, chapter: actualChapter },
           ...quizOverrides
         });
@@ -1419,10 +1464,29 @@ async function handleUpdate(update, io) {
           return;
         }
         if (action === "lang" && pending.stage === "language" && ["hi", "en", "both"].includes(raw)) {
-          await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Quiz शुरू हो रहा है…" });
-          pendingAiGroupQuizzes.delete(String(chatId));
+          await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Confirmation तैयार कर रहे हैं…" });
           await telegram("editMessageReplyMarkup", { chat_id: chatId, message_id: callback.message.message_id, reply_markup: { inline_keyboard: [] } });
-          await startTelegramGroupQuiz(chatId, DEFAULT_ROOM, io, raw, { filter: { cls: pending.cls, subject: pending.subject, chapter: pending.chapter } });
+          await showAiGroupQuizConfirmation(chatId, senderId, raw, {
+            filter: { cls: pending.cls, subject: pending.subject, chapter: pending.chapter }
+          });
+          return;
+        }
+        if (action === "confirm" && pending.stage === "confirm") {
+          pending.stage = "starting";
+          await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "Quiz शुरू किया जा रहा है…" });
+          await telegram("editMessageReplyMarkup", { chat_id: chatId, message_id: callback.message.message_id, reply_markup: { inline_keyboard: [] } });
+          try {
+            await startTelegramGroupQuiz(chatId, DEFAULT_ROOM, io, pending.language, {
+              filter: pending.filter,
+              count: pending.count,
+              timePerQuestion: pending.timePerQuestion,
+              durationMinutes: pending.durationMinutes
+            });
+            pendingAiGroupQuizzes.delete(String(chatId));
+          } catch (error) {
+            pending.stage = "confirm";
+            throw error;
+          }
           return;
         }
         throw new Error("Invalid quiz selection");
