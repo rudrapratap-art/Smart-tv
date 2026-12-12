@@ -27,6 +27,8 @@ Set these in Render Dashboard → your Web Service → Environment:
 
 ## Telegram commands
 - `/start` or `/help` — help
+- `/ai` — start the conversational Smart Classroom AI Assistant (general study tutor + question-bank queries)
+- `/aistop` — stop AI chat mode
 - `/status` — room and current question
 - `/select` — choose Class → Subject → Chapter and load only those questions on the TV
 - `/next`, `/prev` — navigate
