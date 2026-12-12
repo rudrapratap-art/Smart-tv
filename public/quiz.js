@@ -66,7 +66,7 @@
   }
   function selectedMode() { return document.querySelector('input[name="mode"]:checked')?.value || "practice"; }
   function updateModeUI() {
-    state.mode = mode;
+    state.mode = selectedMode();
     document.querySelectorAll(".mode-option").forEach(label => label.classList.toggle("selected", label.querySelector("input").checked));
     $("durationField").classList.toggle("hidden", state.mode !== "exam");
   }
