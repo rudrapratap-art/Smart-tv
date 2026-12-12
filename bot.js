@@ -713,7 +713,7 @@ async function getAiSyllabusChapters(className = "", subject = "") {
 
 function isUnknownChapterRequest(text) {
   const value = String(text || "").toLowerCase();
-  return /chapter/.test(value) && /(pata\s*nahi|pata\s*nahin|malum\s*nahi|maaloom\s*nahi|naam\s*nahi|don't\s*know|do\s*not\s*know)/i.test(value);
+  return /chapter/.test(value) && /(pata\s*(?:nahi|nahin|nhi)|malum\s*(?:nahi|nahin|nhi)|maaloom\s*(?:nahi|nahin|nhi)|naam\s*(?:nahi|nahin|nhi)|don't\s*know|do\s*not\s*know)/i.test(value);
 }
 const AI_CHAPTER_ALIASES = [
   { cls: "Class 10", canonical: "Life Processes", aliases: ["Biological Processes"] },
