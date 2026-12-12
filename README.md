@@ -24,6 +24,8 @@ Set these in Render Dashboard → your Web Service → Environment:
 - `TELEGRAM_WEBHOOK_SECRET` (random secret, 32+ characters)
 - `CLASSROOM_ROOM` (optional, defaults to CLASS10)
 - `CLASSROOM_ADMIN_KEY` (required for the teacher dashboard to read the private question bank, use AI generation, and control the classroom; keep it private)
+- `OPENROUTER_API_KEY` (required for AI question generation and AI Assistant chat)
+- `OPENROUTER_MODEL` (optional; defaults to `openrouter/free`)
 
 ## Telegram commands
 - `/start` or `/help` — help
@@ -31,8 +33,6 @@ Set these in Render Dashboard → your Web Service → Environment:
 - `/aistop` — stop AI chat mode
 - AI chat can answer study questions, report total/subject/class/chapter question counts, list syllabus chapters, search saved questions, and generate additional MCQs.
 - Database reads and MCQ generation are admin-only. Generated questions are shown in a preview; they are saved only after an authorized admin presses **Confirm & Save**. Existing questions are preserved and exact duplicates are skipped.
-- `/ai` — start the conversational Smart Classroom AI Assistant (general study tutor + question-bank queries)
-- `/aistop` — stop AI chat mode
 - `/status` — room and current question
 - `/select` — choose Class → Subject → Chapter and load only those questions on the TV
 - `/next`, `/prev` — navigate
