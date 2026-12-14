@@ -198,7 +198,7 @@ async function loadTeacherDashboard(){$("teacherLiveStatus").textContent="Live s
 
 async function bulkAddTeacherStudents(event){
  event.preventDefault();
- const names=[...new Set($("teacherBulkNames").value.split(/[\\n,;]+/).map(name=>name.trim()).filter(name=>name.length>=2))];
+ const names=[...new Set($("teacherBulkNames").value.split(/[\n,;]+/).map(name=>name.trim()).filter(name=>name.length>=2))];
  const class_name=$("teacherBulkClass").value;
  if(!class_name||!names.length)return toast("Class चुनें और विद्यार्थियों के नाम लिखें।");
  if(names.length>300)return toast("एक बार में अधिकतम 300 नाम जोड़ सकते हैं।");
