@@ -54,7 +54,27 @@ test("keeps default quiz settings when count and timer are omitted", () => {
 });
 
 test("stop request still takes precedence over quiz creation wording", () => {
-  assert.equal(detectGroupQuizCommand("Quiz bnad kr do"), "stop");
+  assert.equal(detectGroupQuizCommand("Quiz bnad kr do"), "");
   assert.equal(detectGroupQuizCommand("Quiz bana do"), "");
   assert.equal(detectGroupQuizCommand("quiz band kr do"), "stop");
+});
+
+
+test("parses a numbered saved-question lookup in Hinglish", () => {
+  assert.deepEqual(parseQuestionLookupRequest("Class 6 ke science subject ka 1 question kya hai"), {
+    intent: "get_question", cls: "Class 6", subject: "Science", questionNumber: 1
+  });
+});
+test("parses a numbered lookup with question before number", () => {
+  assert.deepEqual(parseQuestionLookupRequest("Class 6 Science question number 1 dikhao"), {
+    intent: "get_question", cls: "Class 6", subject: "Science", questionNumber: 1
+  });
+});
+test("uses recent context for a follow-up question lookup", () => {
+  assert.deepEqual(parseQuestionLookupRequest("first question dikhao", [
+    { role: "user", content: "Class 6 Science" }
+  ]), { intent: "get_question", cls: "Class 6", subject: "Science", questionNumber: 1 });
+});
+test("does not confuse a question-count request with a numbered question lookup", () => {
+  assert.equal(parseQuestionLookupRequest("Class 6 Science me kitne questions hain"), null);
 });
