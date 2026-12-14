@@ -550,6 +550,59 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
 const activeQuizRuns = new Map();
 const assistantActionEngine = createActionEngine({ authorize: isAuthorizedAdmin });
 
+assistantActionEngine.register("question_bank.save_generated", {
+  requiresAdmin: true,
+  handler: async ({ pendingAi, io }) => {
+    const existing = await db.getQuestions();
+    if (!pendingAi.allowExistingChapter && hasExistingChapterQuestions(existing, pendingAi.cls, pendingAi.subject, pendingAi.chapter)) {
+      return { skipped: true, message: "Confirm करने से पहले इस chapter में questions मौजूद हो गए। Duplicate से बचने के लिए पूरा chapter skip किया गया; पुराने questions सुरक्षित हैं।" };
+    }
+    const seen = new Set(existing.map(questionFingerprint));
+    const canonicalValue = (value, candidates) => {
+      const raw = String(value || "").trim();
+      return candidates.find(item => String(item || "").trim().toLowerCase() === raw.toLowerCase()) || raw;
+    };
+    const rawClass = String(pendingAi.cls || pendingAi.questions[0]?.cls || "").trim();
+    const classValue = existing.map(q => String(q.cls || "").trim())
+      .find(value => normalizeAiClass(value).toLowerCase() === normalizeAiClass(rawClass).toLowerCase()) || normalizeAiClass(rawClass);
+    const rawSubject = String(pendingAi.subject || pendingAi.questions[0]?.subject || "").trim();
+    const subjectValue = canonicalValue(rawSubject, existing.filter(q => String(q.cls) === classValue).map(q => q.subject));
+    const rawChapter = String(pendingAi.chapter || pendingAi.questions[0]?.chapter || "").trim();
+    const chapterValue = await resolveCanonicalAiChapter(classValue, subjectValue, rawChapter);
+    if (/^(?:chapter|ch|अध्याय)?\\s*\\d{1,2}(?:st|nd|rd|th)?$/i.test(rawChapter) && chapterValue === rawChapter) {
+      throw new Error("केवल Chapter number save नहीं किया जा सकता। पहले syllabus से सही chapter name resolve करें।");
+    }
+    const normalized = pendingAi.questions.map((q, i) => ({
+      ...q, id: String(q.id || ("tg_ai_" + Date.now() + "_" + i + "_" + Math.floor(Math.random() * 1000000))),
+      cls: classValue, subject: subjectValue, chapter: chapterValue,
+      hi: String(q.hi || "").trim(), en: String(q.en || "").trim(),
+      opts: Array.isArray(q.opts) ? q.opts.map(value => String(value || "").trim()) : [],
+      answer: Number(q.answer), explain: String(q.explain || "")
+    }));
+    const additions = normalized.filter(q => {
+      if (!q.cls || !q.subject || !q.chapter || (!q.hi && !q.en) || q.opts.length !== 4 ||
+          q.opts.some(value => !value) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3) {
+        throw new Error("Generated question का Class/Subject/Chapter या MCQ data अधूरा है।");
+      }
+      const fingerprint = questionFingerprint(q);
+      if (seen.has(fingerprint)) return false;
+      seen.add(fingerprint);
+      return true;
+    });
+    if (!additions.length) return { skipped: true, message: "सभी generated questions पहले से मौजूद हैं। कोई बदलाव नहीं हुआ।" };
+    const appended = await db.appendQuestions(additions);
+    if (appended.length !== additions.length) throw new Error("केवल " + appended.length + "/" + additions.length + " questions Supabase में save हुए।");
+    const saved = await db.getQuestions();
+    const ids = new Set(saved.map(q => String(q.id)));
+    const verified = additions.filter(q => ids.has(String(q.id))).length;
+    if (verified !== additions.length) throw new Error("केवल " + verified + "/" + additions.length + " questions Supabase में verify हुए।");
+    const state = await getState(DEFAULT_ROOM, saved);
+    state.questions = saved;
+    await publish(io, DEFAULT_ROOM, state);
+    return { saved: verified, duplicates: pendingAi.questions.length - additions.length, total: saved.length };
+  },
+  verify: result => Boolean(result && (result.skipped || (result.saved > 0 && result.saved <= result.total)))
+});
 assistantActionEngine.register("practice.ask_random", {
   handler: async ({ chatId, senderId, filters = {} }) => ({
     delivered: await sendRandomPracticeQuestion(chatId, senderId, filters)
@@ -1809,61 +1862,13 @@ async function handleUpdate(update, io) {
       pendingAiGenerations.delete(String(chatId));
       await telegram("editMessageReplyMarkup", { chat_id: chatId, message_id: callback.message.message_id, reply_markup: { inline_keyboard: [] } });
       try {
-        const existing = await db.getQuestions();
-        if (!pendingAi.allowExistingChapter && hasExistingChapterQuestions(existing, pendingAi.cls, pendingAi.subject, pendingAi.chapter)) {
-          await reply(chatId, "⏭️ Confirm करने से पहले इस chapter में questions मौजूद हो गए। Duplicate से बचने के लिए पूरा chapter skip किया गया; पुराने questions सुरक्षित हैं।", secondKeyboard);
+        const result = await assistantActionEngine.execute("question_bank.save_generated", { pendingAi, io, senderId });
+        if (!result.ok) throw new Error(result.message);
+        if (result.data.skipped) {
+          await reply(chatId, "ℹ️ " + result.data.message, secondKeyboard);
           return;
         }
-        const seen = new Set(existing.map(questionFingerprint));
-        const canonicalValue = (value, candidates) => {
-          const raw = String(value || "").trim();
-          return candidates.find(item => String(item || "").trim().toLowerCase() === raw.toLowerCase()) || raw;
-        };
-        const rawClass = String(pendingAi.cls || pendingAi.questions[0]?.cls || "").trim();
-        const classNumber = rawClass.match(/^(?:class\s*)?(\d{1,2})(?:st|nd|rd|th)?$/i);
-        const classValue = existing.map(q => String(q.cls || "").trim())
-          .find(value => normalizeAiClass(value).toLowerCase() === normalizeAiClass(rawClass).toLowerCase()) ||
-          normalizeAiClass(rawClass);
-        const rawSubject = String(pendingAi.subject || pendingAi.questions[0]?.subject || "").trim();
-        const subjectValue = canonicalValue(rawSubject, existing.filter(q => String(q.cls) === classValue).map(q => q.subject));
-        const rawChapter = String(pendingAi.chapter || pendingAi.questions[0]?.chapter || "").trim();
-        const chapterValue = await resolveCanonicalAiChapter(classValue, subjectValue, rawChapter);
-        if (/^(?:chapter|ch|अध्याय)?\s*\d{1,2}(?:st|nd|rd|th)?$/i.test(rawChapter) && chapterValue === rawChapter) {
-          throw new Error("केवल Chapter number save नहीं किया जा सकता। पहले syllabus से सही chapter name resolve करें।");
-        }
-        const normalized = pendingAi.questions.map((q, i) => ({
-          ...q,
-          id: String(q.id || ("tg_ai_" + Date.now() + "_" + i + "_" + Math.floor(Math.random() * 1000000))),
-          cls: classValue,
-          subject: subjectValue,
-          chapter: chapterValue,
-          hi: String(q.hi || "").trim(),
-          en: String(q.en || "").trim(),
-          opts: Array.isArray(q.opts) ? q.opts.map(value => String(value || "").trim()) : [],
-          answer: Number(q.answer),
-          explain: String(q.explain || "")
-        }));
-        const additions = normalized.filter(q => {
-          if (!q.cls || !q.subject || !q.chapter || (!q.hi && !q.en) || q.opts.length !== 4 ||
-              q.opts.some(value => !value) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3) {
-            throw new Error("Generated question का Class/Subject/Chapter या MCQ data अधूरा है।");
-          }
-          const key = questionFingerprint(q);
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        });
-        if (!additions.length) { await reply(chatId, "ℹ️ सभी generated questions पहले से मौजूद हैं। कोई बदलाव नहीं हुआ।"); return; }
-        const appendedRows = await db.appendQuestions(additions);
-        const verifiedCount = appendedRows.length;
-        if (verifiedCount !== additions.length) {
-          throw new Error("केवल " + verifiedCount + "/" + additions.length + " questions Supabase में save हुए।");
-        }
-        const savedBank = await db.getQuestions();
-        const state = await getState(DEFAULT_ROOM, savedBank);
-        state.questions = savedBank;
-        await publish(io, DEFAULT_ROOM, state);
-        await reply(chatId, "✅ OpenRouter AI के " + verifiedCount + " नए questions Supabase Question Bank में save और verify हो गए।\nDuplicates skipped: " + (pendingAi.questions.length - additions.length) + "\nTotal Question Bank: " + savedBank.length);
+        await reply(chatId, "✅ OpenRouter AI के " + result.data.saved + " नए questions Supabase Question Bank में save और verify हो गए।\\nDuplicates skipped: " + result.data.duplicates + "\\nTotal Question Bank: " + result.data.total);
       } catch (error) { console.error("AI question save:", error.message); await reply(chatId, "⚠️ Save failed: " + escapeHtml(error.message)); }
       return;
     }
