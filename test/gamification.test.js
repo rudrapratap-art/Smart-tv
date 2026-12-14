@@ -1,0 +1,20 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { calculateQuizPoints, normalizeBattleInput, calculateBattleScore, getEarnedBadges } = require("../lib/gamification");
+
+test("points reward correct answers and perfect score bonus", () => {
+  assert.equal(calculateQuizPoints({correct: 8,total: 10,percentage: 80}),85);
+  assert.equal(calculateQuizPoints({correct: 10,total: 10,percentage: 100}),130);
+  assert.equal(calculateQuizPoints({correct: 0,total: 0,percentage: 0}),0);
+});
+test("team battle requires two non-empty teams", () => {
+  assert.throws(() => normalizeBattleInput({class_name:"Class 10",teams:[{name:"A",members:["R"]}]}),/कम-से-कम 2/);
+  assert.equal(normalizeBattleInput({class_name:"Class 10",teams:[{name:"A",members:["R"]},{name:"B",members:["S"]}]}).teams.length,2);
+});
+test("battle score counts correct answers only", () => {
+  assert.equal(calculateBattleScore([{is_correct:true},{is_correct:false},{is_correct:true}]),20);
+});
+test("badges are awarded at defined milestones", () => {
+  assert.deepEqual(getEarnedBadges({attempts:1,correct:0,streak:0,percentage:0}).map(x=>x.code),["first_quiz"]);
+  assert.ok(getEarnedBadges({attempts:10,correct:100,streak:7,percentage:100}).length >= 4);
+});
