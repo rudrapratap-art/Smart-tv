@@ -360,7 +360,7 @@ app.post("/api/teacher/students/bulk", requireAdmin, async (req, res) => {
     if (!class_name || !Array.isArray(names) || names.length < 1 || names.length > 300) {
       return res.status(400).json({ error: "कक्षा चुनें और 1 से 300 विद्यार्थियों के नाम दें।" });
     }
-    const uniqueNames = [...new Set(names.map(name => String(name || "").trim().replace(/\\s+/g, " ").slice(0, 100)).filter(name => name.length >= 2))];
+    const uniqueNames = [...new Set(names.map(name => String(name || "").trim().replace(/\s+/g, " ").slice(0, 100)).filter(name => name.length >= 2))];
     if (!uniqueNames.length) return res.status(400).json({ error: "कोई मान्य विद्यार्थी का नाम नहीं मिला।" });
     const students = uniqueNames.map(full_name => ({ full_name, class_name, roll_number: null, active: true }));
     const saved = await db.saveTeacherStudents(students);
