@@ -351,6 +351,26 @@ app.get("/api/teacher/students", requireAdmin, async (req, res) => {
   }
 });
 
+
+app.post("/api/teacher/students/bulk", requireAdmin, async (req, res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
+    const class_name = String(req.body?.class_name || "").trim().slice(0, 40);
+    const names = req.body?.names;
+    if (!class_name || !Array.isArray(names) || names.length < 1 || names.length > 300) {
+      return res.status(400).json({ error: "कक्षा चुनें और 1 से 300 विद्यार्थियों के नाम दें।" });
+    }
+    const uniqueNames = [...new Set(names.map(name => String(name || "").trim().replace(/\\s+/g, " ").slice(0, 100)).filter(name => name.length >= 2))];
+    if (!uniqueNames.length) return res.status(400).json({ error: "कोई मान्य विद्यार्थी का नाम नहीं मिला।" });
+    const students = uniqueNames.map(full_name => ({ full_name, class_name, roll_number: null, active: true }));
+    const saved = await db.saveTeacherStudents(students);
+    res.status(201).json({ ok: true, received: uniqueNames.length, saved: saved.length });
+  } catch (error) {
+    console.error("Bulk add teacher students:", error.message);
+    res.status(500).json({ error: "विद्यार्थियों की सूची सेव नहीं हो सकी।" });
+  }
+});
+
 app.post("/api/teacher/students", requireAdmin, async (req, res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
