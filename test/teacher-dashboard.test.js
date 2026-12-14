@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { normalizeStudentInput, isValidIsoDate, normalizeAttendanceInput, summarizeAttendance } = require("../lib/teacher-dashboard");
+const { normalizeStudentInput, normalizeStudentNames, isValidIsoDate, normalizeAttendanceInput, summarizeAttendance } = require("../lib/teacher-dashboard");
 
 test("student details are normalized and validated", () => {
   assert.deepEqual(normalizeStudentInput({full_name:"  A   Kumar ",class_name:"Class 10",roll_number:" 12 "}), {
@@ -30,4 +30,9 @@ test("monthly attendance report aggregates status counts per student", () => {
   ]);
   assert.equal(report.length,2);
   assert.deepEqual({present:report[0].present,absent:report[0].absent,marked:report[0].marked},{present:1,absent:1,marked:2});
+});
+
+test("bulk student names are trimmed, deduplicated and capped", () => {
+  assert.deepEqual(normalizeStudentNames([" A  Kumar ", "A Kumar", "", "B"]), ["A Kumar", "B"]);
+  assert.throws(() => normalizeStudentNames(new Array(301).fill("Student")), /300/);
 });
