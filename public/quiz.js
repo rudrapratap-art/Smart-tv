@@ -63,6 +63,7 @@
   }
   function showPanel(panel) {
     ["setupPanel","historyPanel","testPanel","resultPanel"].forEach(id => $(id).classList.toggle("hidden", id !== panel));
+    $("learningPanel").classList.toggle("hidden", panel === "testPanel");
   }
   function selectedMode() { return document.querySelector('input[name="mode"]:checked')?.value || "practice"; }
   function updateModeUI() {
@@ -213,6 +214,7 @@
       });
       renderResult(data.result);
       showPanel("resultPanel");
+      loadRevisionPlan();
     } catch (error) {
       toast(error.message); state.submitting = false;
       if (state.mode === "exam") startTimer(Math.max(1,Math.ceil((state.deadline-Date.now())/1000)));
@@ -309,6 +311,7 @@
       $("setupError").textContent = error.message;
     }
     renderHistory();
+    if ($("studentName").value.trim() && $("classSelect").value) loadRevisionPlan();
   }
   $("setupForm").addEventListener("submit",startTest);
   $("classSelect").addEventListener("change",updateSubjects);
