@@ -58,3 +58,20 @@ alter table public.team_battles enable row level security;
 alter table public.team_battle_answers enable row level security;
 revoke all on public.gamification_points, public.gamification_badges, public.team_battles, public.team_battle_answers from anon, authenticated;
 grant select, insert, update, delete on public.gamification_points, public.gamification_badges, public.team_battles, public.team_battle_answers to service_role;
+
+-- Keep the existing two-month classroom data retention policy consistent.
+create or replace function private.cleanup_old_classroom_performance()
+returns void
+language plpgsql
+set search_path to 'pg_catalog', 'public'
+as $function$
+begin
+  delete from public.telegram_quiz_responses where created_at < now() - interval '2 months';
+  delete from public.telegram_quizzes where created_at < now() - interval '2 months';
+  delete from public.classroom_student_scores where created_at < now() - interval '2 months';
+  delete from public.student_quiz_attempts where created_at < now() - interval '2 months';
+  delete from public.gamification_points where created_at < now() - interval '2 months';
+  delete from public.gamification_badges where earned_at < now() - interval '2 months';
+  delete from public.team_battles where created_at < now() - interval '2 months';
+end;
+$function$;
