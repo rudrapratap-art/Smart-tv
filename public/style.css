@@ -122,3 +122,28 @@ body.dark-mode{--bg:#0b1220;--card:#121e30;--ink:#e7eefb;--muted:#9aabc4;--line:
 .quick-link{display:block;color:inherit;text-decoration:none}
 .quick-link:hover{border-color:#b8cdfa;box-shadow:0 8px 20px #2864e812}
 @media(max-width:900px){.top{height:auto;min-height:76px;align-items:flex-start;gap:10px;padding-top:14px;padding-bottom:14px;flex-direction:column}.top nav{flex-wrap:wrap}.top nav .tab{font-size:11px;padding:8px 10px}}
+
+
+/* Phase 3 teacher dashboard */
+.teacher-live-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.teacher-live-stat{display:flex;align-items:baseline;gap:10px;margin:18px 0 8px}
+.teacher-live-stat b{font-size:42px;line-height:1;color:var(--blue)}
+.teacher-live-stat span,.teacher-live-meta{font-size:12px;color:var(--muted)}
+.teacher-live-meta{display:flex;gap:14px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.teacher-live-meta b{color:var(--ink)}
+.teacher-columns{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.teacher-columns>.control-card{min-width:0}
+.teacher-student-form{display:grid;grid-template-columns:1.4fr 1fr .8fr auto;gap:9px;align-items:end;margin:14px 0}
+.teacher-student-form label,.teacher-list-tools label,.teacher-attendance-tools label{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.teacher-student-form input,.teacher-student-form select,.teacher-list-tools select,.teacher-attendance-tools select,.teacher-attendance-tools input{display:block;width:100%;margin-top:5px;min-width:0}
+.teacher-list-tools,.teacher-attendance-tools{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:14px 0}
+.teacher-list-tools label,.teacher-attendance-tools label{min-width:130px;flex:1}
+.teacher-attendance-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.teacher-attendance-status{min-width:112px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.teacher-roll{display:block;color:var(--muted);font-size:10px;margin-top:4px}
+.teacher-response{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:12px}
+.teacher-response small{grid-column:1/-1;color:var(--muted);font-size:10px}
+.teacher-correct{color:#16834b;font-weight:700}.teacher-incorrect{color:#c13c3c;font-weight:700}
+.dark-mode .teacher-attendance-status{background:#17263b;color:var(--ink);border-color:#354760}
+@media(max-width:900px){.teacher-columns,.teacher-live-grid{grid-template-columns:1fr}.teacher-student-form{grid-template-columns:1fr 1fr}.teacher-student-form button{grid-column:1/-1}}
+@media(max-width:520px){.teacher-student-form{grid-template-columns:1fr}.teacher-student-form button{grid-column:auto}.teacher-live-meta{gap:8px;flex-direction:column}}
