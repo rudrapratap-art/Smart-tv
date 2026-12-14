@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseRandomPracticeRequest, parseDirectGroupQuizRequest, detectGroupQuizCommand, isPracticeNextRequest } = require("../lib/ai-intents");
+const { parseRandomPracticeRequest, parseDirectGroupQuizRequest, detectGroupQuizCommand, isPracticeNextRequest, parseQuestionLookupRequest } = require("../lib/ai-intents");
 
 test("recognizes random Class 10 Science practice without generating questions", () => {
   assert.deepEqual(parseRandomPracticeRequest("10th science ka ek random MCQ do"), {
