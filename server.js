@@ -128,7 +128,8 @@ app.get("/api/learning/revision", guestReadLimit, async (req, res) => {
 });
 
 
-app.get("/api/guest/offline-pack", guestReadLimit, async (req,res) => {
+const offlinePackLimit = guestRateLimit("offline-pack", 4, 60 * 60 * 1000);
+app.get("/api/guest/offline-pack", offlinePackLimit, async (req,res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({error:"Question Bank अभी उपलब्ध नहीं है।"});
     const filters={cls:String(req.query.cls||"").trim(),subject:String(req.query.subject||"").trim(),chapter:String(req.query.chapter||"").trim()};
