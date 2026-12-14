@@ -55,6 +55,11 @@
     <label>Roll No. (optional)<input id="teacherStudentRoll" maxlength="30" placeholder="Roll number"></label>
     <button class="primary" id="teacherStudentSave" type="submit">＋ Add Student</button>
    </form>
+   <form id="teacherBulkStudentForm" class="teacher-bulk-form">
+    <label>Bulk Add Students <textarea id="teacherBulkNames" rows="3" placeholder="एक लाइन में एक नाम लिखें, या comma से अलग करें"></textarea></label>
+    <label>Class<select id="teacherBulkClass"><option value="">Select class</option><option>Class 6</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option></select></label>
+    <button class="secondary" type="submit" id="teacherBulkAdd">＋ Add All Names</button>
+   </form>
    <div class="teacher-list-tools"><label>Filter class<select id="teacherRosterClass"><option value="">All Classes</option><option>Class 6</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option></select></label><span id="teacherRosterCount" class="muted">0 students</span></div>
    <div id="teacherStudentList"><p class="muted">Student list लोड हो रही है…</p></div>
   </div>
