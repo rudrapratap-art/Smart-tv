@@ -147,9 +147,32 @@ app.post("/api/guest/submit", guestSubmitLimit, async (req, res) => {
     if (!Array.isArray(input.answers) || input.answers.length < 1 || input.answers.length > 50) {
       return res.status(400).json({ error: "Test submission मान्य नहीं है।" });
     }
+    const studentName = String(input.studentName || "").trim().slice(0, 60);
+    if (!studentName) return res.status(400).json({ error: "विद्यार्थी का नाम जरूरी है।" });
     const result = guestQuiz.gradeAttempt(attemptId, input.answers);
+    const mode = input.mode === "exam" ? "exam" : "practice";
+    const first = result.review[0] || {};
+    const attempt = {
+      attempt_id: attemptId,
+      student_name: studentName,
+      class_name: first.cls || "",
+      subject: first.subject || "",
+      chapter: first.chapter || "",
+      mode,
+      total: result.total,
+      correct: result.correct,
+      wrong: result.wrong,
+      skipped: result.skipped,
+      percentage: result.percentage,
+      answers: result.review.map(item => ({
+        question_id: item.id, question_text: item.question,
+        selected_option: item.selectedOption, correct_option: item.answer,
+        is_correct: item.isCorrect
+      }))
+    };
+    if (db.isConfigured()) await db.saveStudentQuizAttempt(attempt);
     res.set("Cache-Control", "no-store");
-    res.json({ ok: true, result });
+    res.json({ ok: true, result, cloudSaved: db.isConfigured() });
   } catch (error) {
     console.error("Guest quiz submission:", error.message);
     const clientError = /answer|question|duplicate|option|invalid|session|submit|submission/i.test(error.message);
@@ -207,6 +230,62 @@ app.get("/api/analytics", requireAdmin, async (req, res) => {
   } catch (error) {
     console.error("Analytics API:", error.message);
     res.status(500).json({ error: "Unable to load quiz analytics" });
+  }
+});
+
+app.get("/api/student-performance", requireAdmin, async (req, res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
+    const filters = {
+      class_name: String(req.query.class || "").trim(),
+      subject: String(req.query.subject || "").trim(),
+      chapter: String(req.query.chapter || "").trim()
+    };
+    const attempts = await db.getStudentQuizAttempts(filters);
+    const students = new Map(), chapters = new Map();
+    for (const row of attempts) {
+      const studentKey = [row.student_name, row.class_name].join("|");
+      const student = students.get(studentKey) || {
+        name: row.student_name, class_name: row.class_name, attempts: 0,
+        total: 0, correct: 0, wrong: 0, skipped: 0, last_attempt: row.created_at
+      };
+      student.attempts += 1; student.total += Number(row.total || 0);
+      student.correct += Number(row.correct || 0); student.wrong += Number(row.wrong || 0);
+      student.skipped += Number(row.skipped || 0);
+      if (String(row.created_at || "") > String(student.last_attempt || "")) student.last_attempt = row.created_at;
+      students.set(studentKey, student);
+      const chapterKey = [row.class_name, row.subject, row.chapter].join("|");
+      const chapter = chapters.get(chapterKey) || {
+        class_name: row.class_name, subject: row.subject, chapter: row.chapter,
+        attempts: 0, total: 0, correct: 0
+      };
+      chapter.attempts += 1; chapter.total += Number(row.total || 0);
+      chapter.correct += Number(row.correct || 0); chapters.set(chapterKey, chapter);
+    }
+    const studentRows = [...students.values()].map(x => ({
+      ...x, accuracy: Math.round(x.correct / Math.max(1, x.total) * 100)
+    })).sort((a,b) => a.accuracy-b.accuracy || b.attempts-a.attempts);
+    const chapterRows = [...chapters.values()].map(x => ({
+      ...x, accuracy: Math.round(x.correct / Math.max(1, x.total) * 100),
+      needs_revision: x.attempts >= 1 && x.correct / Math.max(1, x.total) < 0.6
+    })).sort((a,b) => a.accuracy-b.accuracy);
+    const total = attempts.reduce((sum,x)=>sum+Number(x.total||0),0);
+    const correct = attempts.reduce((sum,x)=>sum+Number(x.correct||0),0);
+    res.set("Cache-Control", "no-store");
+    res.json({
+      ok: true,
+      summary: {
+        attempts: attempts.length, students: studentRows.length,
+        questions: total, correct,
+        accuracy: Math.round(correct / Math.max(1,total) * 100)
+      },
+      students: studentRows,
+      chapters: chapterRows,
+      recent: attempts.slice(0, 50)
+    });
+  } catch (error) {
+    console.error("Student performance API:", error.message);
+    res.status(500).json({ error: "Unable to load student performance" });
   }
 });
 
