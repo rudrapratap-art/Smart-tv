@@ -118,6 +118,28 @@ async function bootstrapRemote(){
  $("totalCount").textContent=questions.length;renderList();renderController();
  if(socket&&socket.connected)socket.emit("join-room",room);
 }
+async function loadStudentPerformance(){
+ const status=$("studentPerformanceStatus"),key=localStorage.getItem("sc_admin_key")||"";
+ if(!key){if(status)status.textContent="पहले Settings में Cloud Admin API Key सेव करें।";return}
+ if(status)status.textContent="Student performance report लोड हो रही है…";
+ try{
+  const response=await fetch("/api/student-performance",{headers:{"X-Admin-Key":key},cache:"no-store"});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+  $("practiceAttempts").textContent=data.summary.attempts;
+  $("practiceStudents").textContent=data.summary.students;
+  $("practiceQuestions").textContent=data.summary.questions;
+  $("practiceAccuracy").textContent=data.summary.accuracy+"%";
+  $("practiceStudentTable").innerHTML=data.students.length
+   ? "<div class='table-wrap'><table><thead><tr><th>Student</th><th>Class</th><th>Tests</th><th>Questions</th><th>Correct</th><th>Accuracy</th></tr></thead><tbody>"+data.students.map(x=>"<tr><td>"+esc(x.name)+"</td><td>"+esc(x.class_name)+"</td><td>"+x.attempts+"</td><td>"+x.total+"</td><td>"+x.correct+"</td><td>"+x.accuracy+"%</td></tr>").join("")+"</tbody></table></div>"
+   : "<p class='muted'>अभी Guest Self Practice का कोई cloud result नहीं है।</p>";
+  $("practiceChapterTable").innerHTML=data.chapters.length
+   ? "<div class='table-wrap'><table><thead><tr><th>Class</th><th>Subject</th><th>Chapter</th><th>Tests</th><th>Accuracy</th><th>Status</th></tr></thead><tbody>"+data.chapters.map(x=>"<tr><td>"+esc(x.class_name)+"</td><td>"+esc(x.subject)+"</td><td>"+esc(x.chapter)+"</td><td>"+x.attempts+"</td><td>"+x.accuracy+"%</td><td>"+(x.needs_revision?"<b>Needs revision</b>":"Good")+"</td></tr>").join("")+"</tbody></table></div>"
+   : "<p class='muted'>अभी Chapter performance उपलब्ध नहीं है।</p>";
+  if(status)status.textContent="Student performance report updated.";
+ }catch(error){if(status)status.textContent="Report load failed: "+error.message;console.error("Student performance:",error)}
+}
+if($("refreshStudentPerformance"))$("refreshStudentPerformance").onclick=loadStudentPerformance;
+
 let cloudAnalytics = null;
 async function loadCloudAnalytics(){
  const status=$("telegramAnalyticsStatus");
@@ -144,7 +166,7 @@ async function loadCloudAnalytics(){
 }
 if($("refreshTelegramAnalytics"))$("refreshTelegramAnalytics").onclick=loadCloudAnalytics;
 
-function showPage(id){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===id));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.page===id));if(id==="controller")renderController();if(id==="analytics")loadCloudAnalytics()}
+function showPage(id){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===id));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.page===id));if(id==="controller")renderController();if(id==="analytics"){loadCloudAnalytics();loadStudentPerformance()}}
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 if($("quickAi"))$("quickAi").onclick=()=>showPage("ai");
 function move(n){
