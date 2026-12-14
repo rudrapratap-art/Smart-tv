@@ -365,7 +365,7 @@ app.post("/api/teacher/students/bulk", requireAdmin, async (req, res) => {
     res.status(201).json({ ok: true, received: uniqueNames.length, saved: saved.length });
   } catch (error) {
     console.error("Bulk add teacher students:", error.message);
-    res.status(500).json({ error: "विद्यार्थियों की सूची सेव नहीं हो सकी।" });
+    res.status(/नाम|300|कक्षा/.test(error.message || "") ? 400 : 500).json({ error: error.message || "विद्यार्थियों की सूची सेव नहीं हो सकी।" });
   }
 });
 
