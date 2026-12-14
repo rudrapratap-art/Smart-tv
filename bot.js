@@ -328,6 +328,18 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
       return;
     }
   }
+  const activePractice = practiceSessions.get(practiceSessionKey(chatId, senderId));
+  const practiceContextUpdate = aiIntents.parsePracticeContextUpdate(rawText);
+  if (activePractice && practiceContextUpdate) {
+    const filters = { ...activePractice.filters, ...practiceContextUpdate, chapter: "" };
+    await sendRandomPracticeQuestion(chatId, senderId, filters);
+    session.history.push({ role: "user", content: rawText });
+    session.history.push({ role: "assistant", content: filters.cls + " के लिए Practice जारी रखी गई।" });
+    session.history = session.history.slice(-12);
+    aiChatSessions.set(key, session);
+    return;
+  }
+
   const practiceRequest = aiIntents.parseRandomPracticeRequest(rawText, session.history);
   if (practiceRequest?.changeChapter) {
     const key = practiceSessionKey(chatId, senderId);
