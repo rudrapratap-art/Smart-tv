@@ -39,3 +39,20 @@ begin
   delete from public.student_quiz_attempts where created_at < now() - interval '2 months';
 end;
 $$;
+
+-- Ensure the database-side cleanup runs daily, even when Render is idle.
+create extension if not exists pg_cron with schema pg_catalog;
+grant usage on schema cron to postgres;
+grant all privileges on all tables in schema cron to postgres;
+do $$
+declare existing_job record;
+begin
+  for existing_job in
+    select jobid from cron.job where jobname = 'smart-classroom-performance-retention'
+  loop
+    perform cron.unschedule(existing_job.jobid);
+  end loop;
+end;
+$$;
+select cron.schedule('smart-classroom-performance-retention', '0 3 * * *',
+  'select private.cleanup_old_classroom_performance();');
