@@ -239,6 +239,59 @@
     stopTimer(); state.questions=[]; state.attemptId=""; state.submitting=false; showPanel("setupPanel"); $("historyPanel").classList.remove("hidden");
     window.scrollTo({top:0,behavior:"smooth"});
   }
+  let revisionPlanCache = [];
+  async function loadRevisionPlan() {
+    const name = $("studentName").value.trim().slice(0,60);
+    const cls = $("classSelect").value;
+    if (!name || !cls) { toast("पहले विद्यार्थी का नाम और कक्षा भरें।"); return; }
+    $("revisionPlan").innerHTML = '<p class="learning-loading">आपका performance देखा जा रहा है…</p>';
+    $("loadRevisionBtn").disabled = true;
+    try {
+      const query = new URLSearchParams({studentName:name,cls});
+      const data = await api("/api/learning/revision?"+query.toString());
+      revisionPlanCache = data.weakChapters || [];
+      const rows = data.chapters || [];
+      $("revisionPlan").innerHTML = rows.length
+        ? rows.map((item,index) => '<div class="revision-row"><div><b>'+escapeHtml(item.chapter)+'</b><small>'+escapeHtml(item.subject)+' • '+item.tests+' test</small></div><strong class="'+(item.needs_revision?'revision-weak':'revision-good')+'">'+item.accuracy+'%</strong></div>').join("")
+        : '<p class="empty-state">'+escapeHtml(data.nextStep)+'</p>';
+      if (!rows.length) $("revisionPlan").innerHTML = '<p class="empty-state">'+escapeHtml(data.nextStep)+'</p>';
+      $("smartPracticeBtn").classList.toggle("hidden", !revisionPlanCache.length);
+      if (data.totalTests === 0) $("revisionPlan").innerHTML = '<p class="empty-state">'+escapeHtml(data.nextStep)+'</p>';
+    } catch (error) {
+      $("revisionPlan").innerHTML = '<p class="error-text">'+escapeHtml(error.message)+'</p>';
+      $("smartPracticeBtn").classList.add("hidden");
+    } finally { $("loadRevisionBtn").disabled = false; }
+  }
+  async function startSmartPractice() {
+    const target = revisionPlanCache[0];
+    if (!target) return;
+    $("classSelect").value = target.class_name;
+    updateSubjects();
+    $("subjectSelect").value = target.subject;
+    updateChapters();
+    $("chapterSelect").value = target.chapter;
+    $("countSelect").value = "10";
+    document.querySelector('input[name="mode"][value="practice"]').checked = true;
+    updateModeUI(); updateAvailable();
+    await startTest({preventDefault(){}});
+  }
+  async function askAiDoubt(event) {
+    event.preventDefault();
+    const question = $("doubtQuestion").value.trim();
+    if (!question) return;
+    const cls = $("classSelect").value, subject = $("subjectSelect").value, chapter = $("chapterSelect").value;
+    $("askDoubtBtn").disabled = true;
+    $("doubtAnswer").textContent = "AI आपके सवाल को समझ रहा है…";
+    try {
+      const data = await api("/api/learning/doubt", {method:"POST",body:JSON.stringify({
+        question, cls, subject, chapter, language:$("doubtLanguage").value
+      })});
+      $("doubtAnswer").textContent = data.answer || "AI ने उत्तर नहीं दिया।";
+    } catch (error) {
+      $("doubtAnswer").textContent = error.message;
+    } finally { $("askDoubtBtn").disabled = false; }
+  }
+
   async function init() {
     try {
       const data = await api("/api/guest/catalog");
@@ -272,5 +325,8 @@
   $("retryTest").addEventListener("click",()=>{if(state.lastResult){$("classSelect").value=state.filters.cls;updateSubjects();$("subjectSelect").value=state.filters.subject;updateChapters();$("chapterSelect").value=state.filters.chapter;$("studentName").value=(JSON.parse(localStorage.getItem("sc_guest_profile")||"{}").name||"");updateAvailable();$("countSelect").value=String(state.questions.length);startTest(new Event("submit",{cancelable:true}))}});
   $("newTest").addEventListener("click",resetToSetup);
   $("clearHistory").addEventListener("click",()=>{if(confirm("इस ब्राउज़र की पूरी test history साफ करें?")){localStorage.removeItem("sc_guest_history");renderHistory()}});
+  $("doubtForm").addEventListener("submit",askAiDoubt);
+  $("loadRevisionBtn").addEventListener("click",loadRevisionPlan);
+  $("smartPracticeBtn").addEventListener("click",startSmartPractice);
   updateModeUI(); init();
 })();
