@@ -365,6 +365,13 @@ app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
       team_name:team.name,selected_option:selected,is_correct:isCorrect,points:isCorrect?10:0
     });
     if (!answer) return res.status(409).json({error:"इस प्रश्न का उत्तर पहले ही submit हो चुका है।"});
+    await db.addGamificationPoints({
+      attempt_id: "battle_" + battle.id + "_" + questionId + "_" + studentName.toLowerCase(),
+      student_name: studentName, class_name: battle.class_name,
+      subject: question.subject || "", chapter: question.chapter || "",
+      points: isCorrect ? 10 : 0, correct: isCorrect ? 1 : 0,
+      total: 1, percentage: isCorrect ? 100 : 0
+    });
     res.json({ok:true,isCorrect,points:isCorrect?10:0});
   } catch(error) { console.error("Team Battle answer:",error.message); res.status(500).json({error:"Answer save नहीं हो सका।"}); }
 });
