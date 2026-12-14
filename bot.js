@@ -356,7 +356,20 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
     }
   }
 
-  const route = await aiAssistant.classify({ text: rawText, history: session.history });
+
+  if (/^(tum\s+kon\s+ho|tum\s+kaun\s+ho|aap\s+kaun\s+ho|who\s+are\s+you|what\s+are\s+you|आप\s+कौन\s+हो|तुम\s+कौन\s+हो)\??$/i.test(String(rawText || "").trim())) {
+    await reply(chatId,
+      "मैं <b>Smart Classroom AI Study Assistant</b> हूँ। 😊\n" +
+      "मैं पढ़ाई के सवालों के जवाब दे सकता हूँ और authorized admin के लिए Question Bank से saved questions, counts और chapters भी खोज सकता हूँ।\n" +
+      "आप Hindi, Hinglish या English में पूछ सकते हैं।",
+      secondKeyboard
+    );
+    return;
+  }
+
+  const questionLookup = aiIntents.parseQuestionLookupRequest(rawText, session.history);
+
+  const route = questionLookup || await aiAssistant.classify({ text: rawText, history: session.history });
   let answer = "";
 
   if (route.intent === "general") {
@@ -414,6 +427,38 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
         ? "📖 <b>" + escapeHtml(route.cls + " / " + route.subject) + " Chapters</b>\n" +
           chapters.map((item,i) => (i+1) + ". " + escapeHtml(item.chapter)).join("\n")
         : "इस Class और Subject के लिए syllabus chapter नहीं मिला।";
+    }
+  } else if (route.intent === "get_question") {
+    if (!route.cls || !route.subject) {
+      answer = "कृपया Class और Subject बताएं। उदाहरण: <code>Class 6 Science का पहला question दिखाओ</code>";
+    } else {
+      const bank = await db.getQuestions();
+      const rows = bank.filter(q =>
+        normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(route.cls).toLowerCase() &&
+        String(q.subject || "").trim().toLowerCase() === route.subject.toLowerCase()
+      );
+      const question = rows[route.questionNumber - 1];
+      if (!question) {
+        answer = "इस selection में Question #" + route.questionNumber + " उपलब्ध नहीं है। " +
+          escapeHtml(route.cls + " / " + route.subject) + " में कुल <b>" + rows.length + "</b> प्रश्न हैं।";
+      } else {
+        const questionText = [question.hi, question.en]
+          .map(value => String(value || "").trim())
+          .filter((value, index, all) => value && all.indexOf(value) === index)
+          .join("\n\n");
+        const options = (Array.isArray(question.opts) ? question.opts : []).map((option, index) =>
+          "<b>" + String.fromCharCode(65 + index) + ".</b> " + escapeHtml(option)
+        ).join("\n");
+        const answerIndex = Number(question.answer);
+        const correctAnswer = Number.isInteger(answerIndex) && answerIndex >= 0 && answerIndex < (question.opts || []).length
+          ? question.opts[answerIndex] : "";
+        answer = "📘 <b>" + escapeHtml(route.cls + " / " + route.subject) +
+          " — Question #" + route.questionNumber + "</b>\n" +
+          (question.chapter ? "📖 " + escapeHtml(question.chapter) + "\n\n" : "\n") +
+          escapeHtml(questionText || "प्रश्न का text उपलब्ध नहीं है।") +
+          (options ? "\n\n" + options : "") +
+          (correctAnswer ? "\n\n✅ सही उत्तर: <b>" + escapeHtml(correctAnswer) + "</b>" : "");
+      }
     }
   } else if (route.intent === "search_questions") {
     const term = route.search || rawText.replace(/\b(find|search|show|question|questions|from|in|का|की|के|प्रश्न|सवाल|ढूंढो|दिखाओ)\b/gi, " ").trim();
