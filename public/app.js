@@ -195,6 +195,19 @@ function setAllAttendance(status){document.querySelectorAll(".teacher-attendance
 async function loadTeacherAttendanceReport(){const month=$("attendanceMonth").value;if(!month)return toast("महीना चुनें।");const cls=$("attendanceReportClass").value,query=new URLSearchParams({month});if(cls)query.set("class",cls);$("teacherAttendanceReport").innerHTML="<p class='muted'>Report लोड हो रही है…</p>";try{const data=await teacherApi("/api/teacher/attendance/report?"+query.toString());$("teacherAttendanceReport").innerHTML=data.students.length?"<div class='table-wrap'><table><thead><tr><th>Student</th><th>Class</th><th>Present</th><th>Absent</th><th>Late</th><th>Leave</th><th>Marked days</th></tr></thead><tbody>"+data.students.map(row=>"<tr><td>"+esc(row.name)+"</td><td>"+esc(row.class_name)+"</td><td>"+row.present+"</td><td>"+row.absent+"</td><td>"+row.late+"</td><td>"+row.leave+"</td><td>"+row.marked+"</td></tr>").join("")+"</tbody></table></div>":"<p class='muted'>इस महीने का attendance record उपलब्ध नहीं है।</p>"}catch(error){$("teacherAttendanceReport").innerHTML="<p class='error-text'>"+esc(error.message)+"</p>"}}
 async function loadTeacherLive(){try{const data=await teacherApi("/api/teacher/live?room="+encodeURIComponent(room));$("teacherDisplayCount").textContent=data.connectedDisplays;$("teacherLiveRoom").textContent=data.room;$("teacherLiveQuestion").textContent=data.tv.total?data.tv.question+" / "+data.tv.total:"—";$("teacherTelegramQuizzes").textContent=data.activeTelegramQuizzes;$("teacherLiveStatus").textContent=data.tv.connected?"TV display connected":"इस room में TV display connected नहीं है";$("teacherLiveResponses").innerHTML=data.recentTelegramResponses.length?data.recentTelegramResponses.map(item=>"<div class='teacher-response'><b>"+esc(item.name)+"</b><span class='"+(item.correct?"teacher-correct":"teacher-incorrect")+"'>"+(item.correct?"Correct":"Incorrect")+"</span><small>"+esc(item.time?new Date(item.time).toLocaleTimeString():"")+"</small></div>").join(""):"<p class='muted'>Active Telegram quiz में अभी कोई नया response नहीं है।</p>"}catch(error){$("teacherLiveStatus").textContent=error.message}}
 async function loadTeacherDashboard(){$("teacherLiveStatus").textContent="Live status लोड हो रहा है…";try{await Promise.all([loadTeacherStudents(),loadTeacherLive()])}catch(error){$("teacherLiveStatus").textContent=error.message;$("teacherStudentList").innerHTML="<p class='error-text'>"+esc(error.message)+"</p>"}}
+
+async function bulkAddTeacherStudents(event){
+ event.preventDefault();
+ const names=[...new Set($("teacherBulkNames").value.split(/[\\n,;]+/).map(name=>name.trim()).filter(name=>name.length>=2))];
+ const class_name=$("teacherBulkClass").value;
+ if(!class_name||!names.length)return toast("Class चुनें और विद्यार्थियों के नाम लिखें।");
+ if(names.length>300)return toast("एक बार में अधिकतम 300 नाम जोड़ सकते हैं।");
+ $("teacherBulkAdd").disabled=true;
+ try{const data=await teacherApi("/api/teacher/students/bulk",{method:"POST",body:JSON.stringify({class_name,names})});$("teacherBulkNames").value="";$("teacherBulkClass").value="";await loadTeacherStudents();toast(data.saved+" विद्यार्थी सेव हुए");}
+ catch(error){toast(error.message)}
+ finally{$("teacherBulkAdd").disabled=false}
+}
+if($("teacherBulkStudentForm"))$("teacherBulkStudentForm").addEventListener("submit",bulkAddTeacherStudents);
 if($("teacherStudentForm"))$("teacherStudentForm").addEventListener("submit",saveTeacherStudent);
 if($("teacherRosterClass"))$("teacherRosterClass").addEventListener("change",loadTeacherStudents);
 if($("attendanceClass"))$("attendanceClass").addEventListener("change",loadTeacherAttendance);
