@@ -68,6 +68,7 @@ const aiGenerationFlows = new Map();
 const aiChatSessions = new Map();
 const aiAssistant = require("./lib/ai-assistant");
 const aiIntents = require("./lib/ai-intents");
+const { createActionEngine } = require("./lib/action-engine");
 const practiceSessions = new Map();
 const activePracticeTokens = new Map();
 const pendingAiGroupQuizzes = new Map();
@@ -304,74 +305,54 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
         parse_mode: "HTML",
         reply_markup: { inline_keyboard: classes.map((v, i) => [{ text: v, callback_data: "aiq:class:" + i }]).concat([[{ text: "❌ Cancel", callback_data: "aiq:cancel" }]]) }
       });
-    } else {      const activeRun = activeQuizRuns.get(targetChatId);
-      const activeQuiz = await db.getActiveTelegramQuiz(targetChatId);
-      if (!activeRun && !activeQuiz) {
+    } else {
+      const result = await assistantActionEngine.execute("telegram_group_quiz.stop", { senderId, targetChatId });
+      if (!result.ok) {
+        await reply(chatId, "⚠️ Group Quiz stop नहीं हुआ: " + escapeHtml(result.message), secondKeyboard);
+      } else if (result.data.alreadyStopped) {
         await reply(chatId, "अभी उस Telegram Group में कोई active Quiz नहीं है।", secondKeyboard);
-      } else if (activeRun) {
-        await finishQuizRun(targetChatId, DEFAULT_ROOM, activeRun, true);
-        if (targetChatId !== String(chatId)) await reply(chatId, "⏹ Group Quiz रोक दिया गया।", secondKeyboard);
-      } else {
-        await db.stopTelegramQuiz(activeQuiz.room || (DEFAULT_ROOM + "_" + targetChatId));
-        await db.stopTelegramQuizSession(targetChatId).catch(error => console.error("AI quiz session cleanup:", error.message));
-        await telegram("sendMessage", { chat_id: targetChatId, text: "⏹ <b>AI Assistant ने Group Quiz रोक दिया!</b>", parse_mode: "HTML" });
-        if (targetChatId !== String(chatId)) await reply(chatId, "⏹ Group Quiz रोक दिया गया।", secondKeyboard);
+      } else if (targetChatId !== String(chatId)) {
+        await reply(chatId, "⏹ Group Quiz रोक दिया गया और स्थिति verify हो गई।", secondKeyboard);
       }
     }
     return;
   }
 
   if (aiIntents.isPracticeNextRequest(rawText)) {
-    const practice = practiceSessions.get(practiceSessionKey(chatId, senderId));
-    if (practice) {
-      await sendRandomPracticeQuestion(chatId, senderId, practice.filters);
-      return;
+    const result = await assistantActionEngine.execute("practice.next", { chatId, senderId });
+    if (!result.ok && result.code !== "EXECUTION_FAILED") {
+      await reply(chatId, escapeHtml(result.message), secondKeyboard);
+    } else if (!result.ok) {
+      await reply(chatId, "⚠️ Practice का अगला सवाल नहीं भेजा जा सका: " + escapeHtml(result.message), secondKeyboard);
     }
+    return;
   }
   const activePractice = practiceSessions.get(practiceSessionKey(chatId, senderId));
   const practiceContextUpdate = aiIntents.parsePracticeContextUpdate(rawText);
   if (activePractice && practiceContextUpdate) {
-    const filters = { ...activePractice.filters, ...practiceContextUpdate, chapter: "" };
-    await sendRandomPracticeQuestion(chatId, senderId, filters);
-    session.history.push({ role: "user", content: rawText });
-    session.history.push({ role: "assistant", content: filters.cls + " के लिए Practice जारी रखी गई।" });
-    session.history = session.history.slice(-12);
-    aiChatSessions.set(key, session);
+    const result = await assistantActionEngine.execute("practice.change_class", {
+      chatId, senderId, cls: practiceContextUpdate.cls
+    });
+    if (result.ok) {
+      session.history.push({ role: "user", content: rawText });
+      session.history.push({ role: "assistant", content: result.data.cls + " के लिए Practice जारी रखी गई।" });
+      session.history = session.history.slice(-12);
+      aiChatSessions.set(key, session);
+    } else {
+      await reply(chatId, "⚠️ Class बदलने पर नया प्रश्न नहीं भेजा जा सका: " + escapeHtml(result.message), secondKeyboard);
+    }
     return;
   }
 
   const practiceRequest = aiIntents.parseRandomPracticeRequest(rawText, session.history);
   if (practiceRequest?.changeChapter) {
-    const key = practiceSessionKey(chatId, senderId);
-    const current = practiceSessions.get(key);
-    if (!current) {
-      await reply(chatId, "अभी कोई MCQ Practice चालू नहीं है। पहले कहें: कोई random question पूछो।", secondKeyboard);
+    const result = await assistantActionEngine.execute("practice.change_chapter", { chatId, senderId });
+    if (!result.ok) {
+      await reply(chatId, "⚠️ " + escapeHtml(result.message), secondKeyboard);
       return;
     }
-    const bank = await db.getQuestions();
-    const valid = bank.filter(q =>
-      Array.isArray(q.opts) && q.opts.length === 4 &&
-      q.opts.every(option => String(option ?? "").trim()) &&
-      Number.isInteger(Number(q.answer)) && Number(q.answer) >= 0 && Number(q.answer) <= 3 &&
-      (String(q.hi || "").trim() || String(q.en || "").trim()) &&
-      (!current.filters.cls || normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(current.filters.cls).toLowerCase()) &&
-      (!current.filters.subject || String(q.subject || "").trim().toLowerCase() === current.filters.subject.toLowerCase())
-    );
-    const currentChapters = new Set((bank.filter(q =>
-      (!current.filters.cls || normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(current.filters.cls).toLowerCase()) &&
-      (!current.filters.subject || String(q.subject || "").trim().toLowerCase() === current.filters.subject.toLowerCase())
-    ).filter(q => normalizeAiChapter(q.chapter) === normalizeAiChapter(current.filters.chapter))).map(q => String(q.chapter || "")));
-    const chapters = [...new Set(valid.map(q => String(q.chapter || "").trim()).filter(Boolean))]
-      .filter(chapter => !currentChapters.has(chapter));
-    if (!chapters.length) {
-      await reply(chatId, "इस Class/Subject में अभी दूसरे chapter का valid MCQ उपलब्ध नहीं है।", secondKeyboard);
-      return;
-    }
-    const chapter = chapters[Math.floor(Math.random() * chapters.length)];
-    const filters = { ...current.filters, chapter };
-    await sendRandomPracticeQuestion(chatId, senderId, filters);
     session.history.push({ role: "user", content: rawText });
-    session.history.push({ role: "assistant", content: "दूसरे chapter " + chapter + " से नया MCQ पूछा गया।" });
+    session.history.push({ role: "assistant", content: "दूसरे chapter " + result.data.chapter + " से नया MCQ पूछा गया।" });
     session.history = session.history.slice(-12);
     aiChatSessions.set(key, session);
     return;
@@ -384,7 +365,11 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
       subject: practiceRequest.subject || current?.filters?.subject || "",
       chapter: practiceRequest.chapter || current?.filters?.chapter || ""
     };
-    await sendRandomPracticeQuestion(chatId, senderId, filters);
+    const result = await assistantActionEngine.execute("practice.ask_random", { chatId, senderId, filters });
+    if (!result.ok) {
+      await reply(chatId, "⚠️ Practice शुरू नहीं हो सकी: " + escapeHtml(result.message), secondKeyboard);
+      return;
+    }
     session.history.push({ role: "user", content: rawText });
     session.history.push({ role: "assistant", content: "Question Bank से random MCQ practice शुरू की गई।" });
     session.history = session.history.slice(-12);
@@ -563,6 +548,78 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
 }
 
 const activeQuizRuns = new Map();
+const assistantActionEngine = createActionEngine({ authorize: isAuthorizedAdmin });
+
+assistantActionEngine.register("practice.ask_random", {
+  handler: async ({ chatId, senderId, filters = {} }) => ({
+    delivered: await sendRandomPracticeQuestion(chatId, senderId, filters)
+  }),
+  verify: result => result.delivered === true
+});
+assistantActionEngine.register("practice.next", {
+  handler: async ({ chatId, senderId }) => {
+    const practice = practiceSessions.get(practiceSessionKey(chatId, senderId));
+    if (!practice) throw new Error("अभी कोई Practice Session चालू नहीं है। पहले कोई random question पूछें।");
+    return { delivered: await sendRandomPracticeQuestion(chatId, senderId, practice.filters) };
+  },
+  verify: result => result.delivered === true
+});
+assistantActionEngine.register("practice.change_class", {
+  handler: async ({ chatId, senderId, cls }) => {
+    const practice = practiceSessions.get(practiceSessionKey(chatId, senderId));
+    if (!practice) throw new Error("अभी कोई Practice Session चालू नहीं है।");
+    const filters = { ...practice.filters, cls, chapter: "" };
+    return { cls, delivered: await sendRandomPracticeQuestion(chatId, senderId, filters) };
+  },
+  verify: result => result.delivered === true
+});
+assistantActionEngine.register("practice.change_chapter", {
+  handler: async ({ chatId, senderId }) => {
+    const key = practiceSessionKey(chatId, senderId);
+    const current = practiceSessions.get(key);
+    if (!current) throw new Error("अभी कोई MCQ Practice चालू नहीं है। पहले कहें: कोई random question पूछो।");
+    const bank = await db.getQuestions();
+    const valid = bank.filter(q =>
+      Array.isArray(q.opts) && q.opts.length === 4 &&
+      q.opts.every(option => String(option ?? "").trim()) &&
+      Number.isInteger(Number(q.answer)) && Number(q.answer) >= 0 && Number(q.answer) <= 3 &&
+      (String(q.hi || "").trim() || String(q.en || "").trim()) &&
+      (!current.filters.cls || normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(current.filters.cls).toLowerCase()) &&
+      (!current.filters.subject || String(q.subject || "").trim().toLowerCase() === current.filters.subject.toLowerCase())
+    );
+    const currentChapters = new Set(bank.filter(q =>
+      (!current.filters.cls || normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(current.filters.cls).toLowerCase()) &&
+      (!current.filters.subject || String(q.subject || "").trim().toLowerCase() === current.filters.subject.toLowerCase())
+    ).filter(q => normalizeAiChapter(q.chapter) === normalizeAiChapter(current.filters.chapter))
+      .map(q => String(q.chapter || "")));
+    const chapters = [...new Set(valid.map(q => String(q.chapter || "").trim()).filter(Boolean))]
+      .filter(chapter => !currentChapters.has(chapter));
+    if (!chapters.length) throw new Error("इस Class/Subject में अभी दूसरे chapter का valid MCQ उपलब्ध नहीं है।");
+    const chapter = chapters[Math.floor(Math.random() * chapters.length)];
+    const filters = { ...current.filters, chapter };
+    return { chapter, delivered: await sendRandomPracticeQuestion(chatId, senderId, filters) };
+  },
+  verify: result => result.delivered === true && Boolean(result.chapter)
+});
+assistantActionEngine.register("telegram_group_quiz.stop", {
+  requiresAdmin: true,
+  handler: async ({ targetChatId }) => {
+    const activeRun = activeQuizRuns.get(String(targetChatId));
+    const activeQuiz = await db.getActiveTelegramQuiz(targetChatId);
+    if (!activeRun && !activeQuiz) return { alreadyStopped: true };
+    if (activeRun) {
+      await finishQuizRun(targetChatId, DEFAULT_ROOM, activeRun, true);
+    } else {
+      await db.stopTelegramQuiz(activeQuiz.room || (DEFAULT_ROOM + "_" + targetChatId));
+      await db.stopTelegramQuizSession(targetChatId);
+      await telegram("sendMessage", { chat_id: targetChatId, text: "⏹ <b>AI Assistant ने Group Quiz रोक दिया!</b>", parse_mode: "HTML" });
+    }
+    const remaining = await db.getActiveTelegramQuiz(targetChatId);
+    if (remaining) throw new Error("Quiz stop request के बाद भी active session मौजूद है।");
+    return { stopped: true };
+  },
+  verify: result => result.alreadyStopped === true || result.stopped === true
+});
 const QUIZ_QUESTION_SECONDS = 30;
 
 async function persistQuizSession(chatId, run, phase = "asking") {
