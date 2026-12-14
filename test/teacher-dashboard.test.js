@@ -33,6 +33,6 @@ test("monthly attendance report aggregates status counts per student", () => {
 });
 
 test("bulk student names are trimmed, deduplicated and capped", () => {
-  assert.deepEqual(normalizeStudentNames([" A  Kumar ", "A Kumar", "", "B"]), ["A Kumar", "B"]);
+  assert.deepEqual(normalizeStudentNames([" A  Kumar ", "A Kumar", "", "Bo"]), ["A Kumar", "Bo"]);
   assert.throws(() => normalizeStudentNames(new Array(301).fill("Student")), /300/);
 });
