@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseRandomPracticeRequest, parseDirectGroupQuizRequest, detectGroupQuizCommand, isPracticeNextRequest, parseQuestionLookupRequest } = require("../lib/ai-intents");
+const { parseRandomPracticeRequest, parseDirectGroupQuizRequest, detectGroupQuizCommand, isPracticeNextRequest, parseQuestionLookupRequest, isPracticeChapterChangeRequest } = require("../lib/ai-intents");
 
 test("recognizes random Class 10 Science practice without generating questions", () => {
   assert.deepEqual(parseRandomPracticeRequest("10th science ka ek random MCQ do"), {
@@ -77,4 +77,10 @@ test("uses recent context for a follow-up question lookup", () => {
 });
 test("does not confuse a question-count request with a numbered question lookup", () => {
   assert.equal(parseQuestionLookupRequest("Class 6 Science me kitne questions hain"), null);
+});
+
+test("recognizes requests to switch to another chapter in active practice", () => {
+  assert.equal(isPracticeChapterChangeRequest("Koi aur chapter se"), true);
+  assert.equal(isPracticeChapterChangeRequest("Dusre chapter se question pucho"), true);
+  assert.equal(isPracticeChapterChangeRequest("Ask a question from another chapter"), true);
 });
