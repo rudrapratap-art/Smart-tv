@@ -284,7 +284,10 @@ app.get("/api/gamification/leaderboard", guestReadLimit, async (req, res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({ error: "Leaderboard database अभी उपलब्ध नहीं है।" });
     const className = String(req.query.class || "").trim().slice(0,40);
-    const rows = await db.getGamificationPoints(className);
+    const period=String(req.query.period||"all");
+    const days=period==="daily"?1:period==="weekly"?7:period==="monthly"?30:0;
+    const cutoff=days?Date.now()-days*24*60*60*1000:0;
+    const rows = (await db.getGamificationPoints(className)).filter(row=>!cutoff||Date.parse(row.created_at||"")>=cutoff);
     const students = new Map();
     for (const row of rows) {
       const key = String(row.student_name || "").trim().toLowerCase();
