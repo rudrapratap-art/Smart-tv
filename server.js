@@ -10,6 +10,7 @@ const crypto = require("crypto");
 const guestQuiz = require("./lib/guest-quiz");
 const aiAssistant = require("./lib/ai-assistant");
 const aiLearning = require("./lib/ai-learning");
+const teacherDashboard = require("./lib/teacher-dashboard");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -353,31 +354,25 @@ app.get("/api/teacher/students", requireAdmin, async (req, res) => {
 app.post("/api/teacher/students", requireAdmin, async (req, res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
-    const full_name = String(req.body?.full_name || "").trim().replace(/\s+/g, " ").slice(0, 100);
-    const class_name = String(req.body?.class_name || "").trim().slice(0, 40);
-    const roll_number = String(req.body?.roll_number || "").trim().slice(0, 30) || null;
-    if (full_name.length < 2 || !class_name) return res.status(400).json({ error: "विद्यार्थी का नाम और कक्षा जरूरी है।" });
-    const student = await db.saveTeacherStudent({ full_name, class_name, roll_number, active: true });
+    const studentInput = teacherDashboard.normalizeStudentInput(req.body || {});
+    const student = await db.saveTeacherStudent({ ...studentInput, active: true });
     res.status(201).json({ ok: true, student });
   } catch (error) {
     console.error("Add teacher student:", error.message);
-    res.status(500).json({ error: "विद्यार्थी सेव नहीं हो सका।" });
+    res.status(/जरूरी/.test(error.message || "") ? 400 : 500).json({ error: error.message || "विद्यार्थी सेव नहीं हो सका।" });
   }
 });
 
 app.put("/api/teacher/students/:id", requireAdmin, async (req, res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
-    const full_name = String(req.body?.full_name || "").trim().replace(/\s+/g, " ").slice(0, 100);
-    const class_name = String(req.body?.class_name || "").trim().slice(0, 40);
-    const roll_number = String(req.body?.roll_number || "").trim().slice(0, 30) || null;
-    if (full_name.length < 2 || !class_name) return res.status(400).json({ error: "विद्यार्थी का नाम और कक्षा जरूरी है।" });
-    const student = await db.updateTeacherStudent(String(req.params.id).slice(0, 50), { full_name, class_name, roll_number });
+    const studentInput = teacherDashboard.normalizeStudentInput(req.body || {});
+    const student = await db.updateTeacherStudent(String(req.params.id).slice(0, 50), studentInput);
     if (!student) return res.status(404).json({ error: "विद्यार्थी नहीं मिला।" });
     res.json({ ok: true, student });
   } catch (error) {
     console.error("Update teacher student:", error.message);
-    res.status(500).json({ error: "विद्यार्थी अपडेट नहीं हो सका।" });
+    res.status(/जरूरी/.test(error.message || "") ? 400 : 500).json({ error: error.message || "विद्यार्थी अपडेट नहीं हो सका।" });
   }
 });
 
@@ -397,7 +392,7 @@ app.get("/api/teacher/attendance", requireAdmin, async (req, res) => {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
     const className = String(req.query.class || "").trim().slice(0, 40);
     const date = String(req.query.date || "").trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z"))) {
+    if (!teacherDashboard.isValidIsoDate(date)) {
       return res.status(400).json({ error: "Attendance की सही तारीख चुनें।" });
     }
     res.set("Cache-Control", "no-store");
@@ -411,27 +406,12 @@ app.get("/api/teacher/attendance", requireAdmin, async (req, res) => {
 app.post("/api/teacher/attendance", requireAdmin, async (req, res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
-    const date = String(req.body?.date || "").trim();
-    const records = req.body?.records;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) ||
-        !Array.isArray(records) || records.length > 300) {
-      return res.status(400).json({ error: "Attendance date या records मान्य नहीं हैं।" });
-    }
-    const allowed = new Set(["present", "absent", "late", "leave"]);
-    const clean = records.map(row => ({
-      student_id: String(row.student_id || "").slice(0, 50),
-      attendance_date: date,
-      status: String(row.status || ""),
-      note: String(row.note || "").trim().slice(0, 160) || null
-    }));
-    if (clean.some(row => !/^[0-9a-f-]{36}$/i.test(row.student_id) || !allowed.has(row.status))) {
-      return res.status(400).json({ error: "हर विद्यार्थी के लिए मान्य attendance status चुनें।" });
-    }
-    const saved = await db.saveAttendance(clean);
+    const normalized = teacherDashboard.normalizeAttendanceInput(req.body || {});
+    const saved = await db.saveAttendance(normalized.records);
     res.json({ ok: true, saved: saved.length });
   } catch (error) {
     console.error("Save attendance:", error.message);
-    res.status(500).json({ error: "Attendance सेव नहीं हो सकी।" });
+    res.status(/मान्य|चुनें/.test(error.message || "") ? 400 : 500).json({ error: error.message || "Attendance सेव नहीं हो सकी।" });
   }
 });
 
@@ -444,17 +424,9 @@ app.get("/api/teacher/attendance/report", requireAdmin, async (req, res) => {
     const fromDate = month + "-01";
     const toDate = new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5,7)), 0)).toISOString().slice(0,10);
     const records = await db.getAttendanceReport(className, fromDate, toDate);
-    const students = new Map();
-    for (const row of records) {
-      const person = row.teacher_students || {};
-      const key = row.student_id;
-      const item = students.get(key) || { student_id:key, name:person.full_name || "Student", class_name:person.class_name || "", present:0, absent:0, late:0, leave:0, marked:0 };
-      item[row.status] = (item[row.status] || 0) + 1;
-      item.marked += 1;
-      students.set(key, item);
-    }
+    const students = teacherDashboard.summarizeAttendance(records);
     res.set("Cache-Control", "no-store");
-    res.json({ month, records: records.length, students: [...students.values()] });
+    res.json({ month, records: records.length, students });
   } catch (error) {
     console.error("Attendance report:", error.message);
     res.status(500).json({ error: "Attendance report नहीं बन सकी।" });
