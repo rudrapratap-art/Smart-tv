@@ -611,7 +611,7 @@ assistantActionEngine.register("telegram_group_quiz.stop", {
       await finishQuizRun(targetChatId, DEFAULT_ROOM, activeRun, true);
     } else {
       await db.stopTelegramQuiz(activeQuiz.room || (DEFAULT_ROOM + "_" + targetChatId));
-      await db.stopTelegramQuizSession(targetChatId);
+      await db.stopTelegramQuizSession(targetChatId).catch(error => console.error("AI quiz session cleanup:", error.message));
       await telegram("sendMessage", { chat_id: targetChatId, text: "⏹ <b>AI Assistant ने Group Quiz रोक दिया!</b>", parse_mode: "HTML" });
     }
     const remaining = await db.getActiveTelegramQuiz(targetChatId);
