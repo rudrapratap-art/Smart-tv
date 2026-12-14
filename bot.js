@@ -329,8 +329,50 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
     }
   }
   const practiceRequest = aiIntents.parseRandomPracticeRequest(rawText, session.history);
+  if (practiceRequest?.changeChapter) {
+    const key = practiceSessionKey(chatId, senderId);
+    const current = practiceSessions.get(key);
+    if (!current) {
+      await reply(chatId, "अभी कोई MCQ Practice चालू नहीं है। पहले कहें: कोई random question पूछो।", secondKeyboard);
+      return;
+    }
+    const bank = await db.getQuestions();
+    const valid = bank.filter(q =>
+      Array.isArray(q.opts) && q.opts.length === 4 &&
+      q.opts.every(option => String(option ?? "").trim()) &&
+      Number.isInteger(Number(q.answer)) && Number(q.answer) >= 0 && Number(q.answer) <= 3 &&
+      (String(q.hi || "").trim() || String(q.en || "").trim()) &&
+      (!current.filters.cls || normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(current.filters.cls).toLowerCase()) &&
+      (!current.filters.subject || String(q.subject || "").trim().toLowerCase() === current.filters.subject.toLowerCase())
+    );
+    const currentChapters = new Set((bank.filter(q =>
+      (!current.filters.cls || normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(current.filters.cls).toLowerCase()) &&
+      (!current.filters.subject || String(q.subject || "").trim().toLowerCase() === current.filters.subject.toLowerCase())
+    ).filter(q => normalizeAiChapter(q.chapter) === normalizeAiChapter(current.filters.chapter))).map(q => String(q.chapter || "")));
+    const chapters = [...new Set(valid.map(q => String(q.chapter || "").trim()).filter(Boolean))]
+      .filter(chapter => !currentChapters.has(chapter));
+    if (!chapters.length) {
+      await reply(chatId, "इस Class/Subject में अभी दूसरे chapter का valid MCQ उपलब्ध नहीं है।", secondKeyboard);
+      return;
+    }
+    const chapter = chapters[Math.floor(Math.random() * chapters.length)];
+    const filters = { ...current.filters, chapter };
+    await sendRandomPracticeQuestion(chatId, senderId, filters);
+    session.history.push({ role: "user", content: rawText });
+    session.history.push({ role: "assistant", content: "दूसरे chapter " + chapter + " से नया MCQ पूछा गया।" });
+    session.history = session.history.slice(-12);
+    aiChatSessions.set(key, session);
+    return;
+  }
   if (practiceRequest) {
-    await sendRandomPracticeQuestion(chatId, senderId, practiceRequest);
+    const current = practiceSessions.get(practiceSessionKey(chatId, senderId));
+    const filters = {
+      ...practiceRequest,
+      cls: practiceRequest.cls || current?.filters?.cls || "",
+      subject: practiceRequest.subject || current?.filters?.subject || "",
+      chapter: practiceRequest.chapter || current?.filters?.chapter || ""
+    };
+    await sendRandomPracticeQuestion(chatId, senderId, filters);
     session.history.push({ role: "user", content: rawText });
     session.history.push({ role: "assistant", content: "Question Bank से random MCQ practice शुरू की गई।" });
     session.history = session.history.slice(-12);
