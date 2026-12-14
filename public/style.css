@@ -147,3 +147,9 @@ body.dark-mode{--bg:#0b1220;--card:#121e30;--ink:#e7eefb;--muted:#9aabc4;--line:
 .dark-mode .teacher-attendance-status{background:#17263b;color:var(--ink);border-color:#354760}
 @media(max-width:900px){.teacher-columns,.teacher-live-grid{grid-template-columns:1fr}.teacher-student-form{grid-template-columns:1fr 1fr}.teacher-student-form button{grid-column:1/-1}}
 @media(max-width:520px){.teacher-student-form{grid-template-columns:1fr}.teacher-student-form button{grid-column:auto}.teacher-live-meta{gap:8px;flex-direction:column}}
+
+.teacher-bulk-form{display:grid;grid-template-columns:1fr 150px auto;gap:9px;align-items:end;padding:12px;margin:12px 0 16px;background:var(--bg);border:1px dashed var(--line);border-radius:10px}
+.teacher-bulk-form label{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.teacher-bulk-form textarea,.teacher-bulk-form select{display:block;width:100%;margin-top:5px;min-width:0}
+@media(max-width:900px){.teacher-bulk-form{grid-template-columns:1fr 1fr}.teacher-bulk-form label:first-child{grid-column:1/-1}.teacher-bulk-form button{grid-column:1/-1}}
+@media(max-width:520px){.teacher-bulk-form{grid-template-columns:1fr}.teacher-bulk-form label:first-child,.teacher-bulk-form button{grid-column:auto}}
