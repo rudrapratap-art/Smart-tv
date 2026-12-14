@@ -6,10 +6,11 @@
   const name=$("battleStudent").value.trim(),cls=$("battleClass").value,subject=$("battleSubject").value.trim(),chapter=$("battleChapter").value.trim();
   if(!name||!subject||!chapter)throw new Error("Student name, Subject और Chapter भरें।");
   const bres=await fetch("/api/team-battles?class="+encodeURIComponent(cls)),bd=await bres.json();if(!bres.ok)throw new Error(bd.error||"Battle load failed");
-  battle=(bd.battles||[]).find(item=>(!battleId||item.id===battleId)&&item.status==="active");
-  if(!battle)throw new Error("इस Class में अभी कोई active Team Battle नहीं है।");
-  const team=(battle.teams||[]).find(t=>(t.members||[]).some(m=>m.toLowerCase()===name.toLowerCase()));
-  if(!team)throw new Error("आपका नाम किसी Team की roster में नहीं है। Teacher से नाम जुड़वाएँ।");
+  const selected=(bd.battles||[]).find(item=>(!battleId||item.id===battleId)&&item.status==="active");
+  if(!selected)throw new Error("इस Class में अभी कोई active Team Battle नहीं है।");
+  const jres=await fetch("/api/team-battles/"+selected.id+"/join",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({studentName:name})}),jd=await jres.json();
+  if(!jres.ok)throw new Error(jd.error||"Battle join नहीं हो सका।");
+  battle=selected;const team=jd.team;
   const params=new URLSearchParams({cls,subject,chapter,count:"50",mode:"practice"}),qres=await fetch("/api/guest/questions?"+params),qd=await qres.json();if(!qres.ok)throw new Error(qd.error||"Questions unavailable");
   questions=qd.questions||[];if(!questions.length)throw new Error("इस Chapter में प्रश्न नहीं मिले।");
   index=0;$("battlePlay").classList.remove("hidden");$("battleTeamName").textContent=team.name+" • "+battle.title;$("battleMessage").textContent="Battle joined. सही जवाब पर 10 points मिलेंगे।";render();
