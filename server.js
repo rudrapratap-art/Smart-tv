@@ -8,6 +8,8 @@ const gemini = require("./lib/gemini");
 const { toDisplayState, broadcastClassroomState } = require("./lib/classroom-state");
 const crypto = require("crypto");
 const guestQuiz = require("./lib/guest-quiz");
+const aiAssistant = require("./lib/ai-assistant");
+const aiLearning = require("./lib/ai-learning");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -77,6 +79,52 @@ function guestRateLimit(scope, limit, windowMs) {
 const guestReadLimit = guestRateLimit("read", 40, 60 * 1000);
 const guestCheckLimit = guestRateLimit("check", 60, 60 * 1000);
 const guestSubmitLimit = guestRateLimit("submit", 12, 10 * 60 * 1000);
+
+const learningDoubtLimit = guestRateLimit("learning-doubt", 8, 10 * 60 * 1000);
+app.post("/api/learning/doubt", learningDoubtLimit, async (req, res) => {
+  try {
+    const input = aiLearning.validateDoubtInput(req.body || {});
+    const context = [
+      input.cls && "Class: " + input.cls,
+      input.subject && "Subject: " + input.subject,
+      input.chapter && "Chapter: " + input.chapter
+    ].filter(Boolean).join("\\n");
+    const prompt = (context ? context + "\\n" : "") +
+      "Student language preference: " + input.language + "\\nStudent doubt: " + input.question +
+      "\\nExplain step by step at school level. Include a simple example and a short recap.";
+    const answer = await aiAssistant.answerStudyQuestion({ text: prompt, history: [] });
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, answer });
+  } catch (error) {
+    console.error("AI doubt solver:", error.message);
+    res.status(400).json({ error: error.message || "AI doubt solve नहीं हो सका।" });
+  }
+});
+
+app.get("/api/learning/revision", guestReadLimit, async (req, res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({ error: "Student performance database अभी उपलब्ध नहीं है।" });
+    const studentName = String(req.query.studentName || "").trim().slice(0, 60);
+    const cls = String(req.query.cls || "").trim().slice(0, 40);
+    if (!studentName || !cls) return res.status(400).json({ error: "विद्यार्थी का नाम और कक्षा जरूरी है।" });
+    const attempts = await db.getStudentQuizAttempts({ student_name: studentName, class_name: cls });
+    const chapters = aiLearning.buildRevisionPlan(attempts);
+    res.set("Cache-Control", "no-store");
+    res.json({
+      ok: true,
+      totalTests: attempts.length,
+      weakChapters: chapters.filter(item => item.needs_revision),
+      chapters,
+      nextStep: chapters.some(item => item.needs_revision)
+        ? "सबसे कम accuracy वाले chapter से Smart Practice शुरू करें।"
+        : attempts.length ? "बहुत अच्छा! अभी कोई कमजोर chapter नहीं मिला।" : "पहले एक Guest Practice Test दें, फिर revision plan बनेगा।"
+    });
+  } catch (error) {
+    console.error("AI revision plan:", error.message);
+    res.status(500).json({ error: "Revision plan load नहीं हो सका।" });
+  }
+});
+
 
 app.get("/api/guest/catalog", guestReadLimit, async (req, res) => {
   try {
