@@ -97,7 +97,7 @@ app.post("/api/learning/doubt", learningDoubtLimit, async (req, res) => {
     res.json({ ok: true, answer });
   } catch (error) {
     console.error("AI doubt solver:", error.message);
-    res.status(400).json({ error: error.message || "AI doubt solve नहीं हो सका।" });
+    res.status(/अपना सवाल/.test(error.message || "") ? 400 : 502).json({ error: error.message || "AI doubt solve नहीं हो सका।" });
   }
 });
 
