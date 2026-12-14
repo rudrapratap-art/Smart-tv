@@ -416,45 +416,43 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
   } else if (!isAuthorizedAdmin(senderId)) {
     answer = "🔒 Question Bank की जानकारी और बदलाव केवल authorized classroom admin के लिए उपलब्ध हैं। सामान्य पढ़ाई के सवाल पूछ सकते हैं।";
   } else if (route.intent === "database_stats") {
-    const bank = await db.getQuestions();
-    const classes = [...new Set(bank.map(q => String(q.cls || "").trim()).filter(Boolean))].sort();
-    const lines = classes.map(cls => {
-      const rows = bank.filter(q => String(q.cls || "").trim().toLowerCase() === cls.toLowerCase());
-      return "• " + escapeHtml(cls) + ": <b>" + rows.length + "</b>";
-    });
-    answer = "📊 <b>Smart Classroom Question Bank</b>\nकुल प्रश्न: <b>" + bank.length + "</b>\n" +
+    const result = await assistantActionEngine.execute("question_bank.count", { senderId, scope: "all" });
+    if (!result.ok) throw new Error(result.message);
+    const lines = result.data.byClass.map(item =>
+      "• " + escapeHtml(item.cls) + ": <b>" + item.count + "</b>"
+    );
+    answer = "📊 <b>Smart Classroom Question Bank</b>\nकुल प्रश्न: <b>" + result.data.total + "</b>\n" +
       (lines.length ? lines.join("\n") : "अभी कोई प्रश्न सेव नहीं है।");
   } else if (route.intent === "subject_stats") {
     if (!route.subject) {
       answer = "किस Subject के प्रश्नों की संख्या चाहिए? उदाहरण: <code>Science के कुल कितने questions हैं?</code>";
     } else {
-      const bank = await db.getQuestions();
-      const rows = bank.filter(q => String(q.subject || "").trim().toLowerCase() === route.subject.toLowerCase());
+      const result = await assistantActionEngine.execute("question_bank.count", { senderId, scope: "subject", subject: route.subject });
+      if (!result.ok) throw new Error(result.message);
       const grouped = new Map();
-      for (const q of rows) grouped.set(q.cls || "Unknown", (grouped.get(q.cls || "Unknown") || 0) + 1);
-      answer = "📊 <b>" + escapeHtml(route.subject) + " Question Count</b>\nकुल प्रश्न: <b>" + rows.length + "</b>\n" +
-        ([...grouped.entries()].sort((a,b) => a[0].localeCompare(b[0])).map(([cls,count]) =>
+      for (const item of result.data.byClass) {
+        const count = result.data.count && item.count ? item.count : 0;
+        grouped.set(item.cls, count);
+      }
+      const subjectRows = result.data.count;
+      answer = "📊 <b>" + escapeHtml(route.subject) + " Question Count</b>\nकुल प्रश्न: <b>" + subjectRows + "</b>\n" +
+        ([...grouped.entries()].filter(([,count]) => count > 0).sort((a,b) => a[0].localeCompare(b[0])).map(([cls,count]) =>
           "• " + escapeHtml(cls) + ": <b>" + count + "</b>").join("\n") || "इस Subject में प्रश्न नहीं मिले।");
     }
   } else if (route.intent === "chapter_stats") {
     if (!route.cls || !route.subject) {
       answer = "कृपया Class और Subject भी बताएं। उदाहरण: <code>Class 10 Science में कितने प्रश्न हैं?</code>";
     } else {
-      const bank = await db.getQuestions();
-      const rows = bank.filter(q =>
-        normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(route.cls).toLowerCase() &&
-        String(q.subject || "").trim().toLowerCase() === route.subject.toLowerCase() &&
-        (!route.chapter || normalizeAiChapter(q.chapter) === normalizeAiChapter(route.chapter))
-      );
+      const result = await assistantActionEngine.execute("question_bank.count", {
+        senderId, scope: "chapter", cls: route.cls, subject: route.subject, chapter: route.chapter || ""
+      });
+      if (!result.ok) throw new Error(result.message);
       if (route.chapter) {
         answer = "📚 <b>" + escapeHtml(route.cls + " / " + route.subject + " / " + route.chapter) +
-          "</b>\nकुल प्रश्न: <b>" + rows.length + "</b>";
+          "</b>\nकुल प्रश्न: <b>" + result.data.count + "</b>";
       } else {
-        const grouped = new Map();
-        for (const q of rows) grouped.set(q.chapter || "Unknown", (grouped.get(q.chapter || "Unknown") || 0) + 1);
-        answer = "📚 <b>" + escapeHtml(route.cls + " / " + route.subject) + "</b>\nकुल प्रश्न: <b>" + rows.length + "</b>\n" +
-          ([...grouped.entries()].sort((a,b) => a[0].localeCompare(b[0])).map(([chapter,count]) =>
-            "• " + escapeHtml(chapter) + ": <b>" + count + "</b>").join("\n") || "इस selection में प्रश्न नहीं मिले।");
+        answer = "📚 <b>" + escapeHtml(route.cls + " / " + route.subject) + "</b>\nकुल प्रश्न: <b>" + result.data.count + "</b>\n" +
+          (result.data.byChapter.map(item => "• " + escapeHtml(item.chapter) + ": <b>" + item.count + "</b>").join("\n") || "इस selection में प्रश्न नहीं मिले।");
       }
     }
   } else if (route.intent === "list_chapters") {
@@ -504,13 +502,11 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
     if (term.length < 2) {
       answer = "किस topic, chapter या शब्द से प्रश्न खोजने हैं? उदाहरण: <code>Electricity के questions खोजो</code>";
     } else {
-      const bank = await db.getQuestions();
-      const needle = term.toLocaleLowerCase();
-      const found = bank.filter(q => [q.cls,q.subject,q.chapter,q.hi,q.en].some(value =>
-        String(value || "").toLocaleLowerCase().includes(needle)
-      )).slice(0, 8);
+      const result = await assistantActionEngine.execute("question_bank.search", { senderId, term, limit: 8 });
+      if (!result.ok) throw new Error(result.message);
+      const found = result.data.questions;
       answer = found.length
-        ? "🔎 <b>मिले हुए प्रश्न: " + found.length + (found.length === 8 ? " (पहले 8)" : "") + "</b>\n\n" +
+        ? "🔎 <b>मिले हुए प्रश्न: " + result.data.totalMatches + (result.data.totalMatches > found.length ? " (पहले " + found.length + ")" : "") + "</b>\n\n" +
           found.map((q,i) => (i+1) + ". <b>" + escapeHtml(q.cls + " / " + q.subject + " / " + q.chapter) +
             "</b>\n" + escapeHtml(q.hi || q.en)).join("\n\n")
         : "इस शब्द से कोई प्रश्न नहीं मिला: " + escapeHtml(term);
@@ -531,10 +527,14 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
         text: "⏳ " + route.count + " MCQ तैयार किए जा रहे हैं…" +
           (existingCount ? "\nइस chapter में " + existingCount + " पुराने questions हैं; वे सुरक्षित रहेंगे और duplicate नए questions skip होंगे।" : "")
       });
-      const generated = await gemini.generateQuestions({
-        cls: route.cls, subject: route.subject, chapter: canonicalChapter,
-        count: route.count, difficulty: route.difficulty, language: route.language
+      const generatedResult = await assistantActionEngine.execute("question_bank.generate", {
+        senderId, request: {
+          cls: route.cls, subject: route.subject, chapter: canonicalChapter,
+          count: route.count, difficulty: route.difficulty, language: route.language
+        }
       });
+      if (!generatedResult.ok) throw new Error(generatedResult.message);
+      const generated = generatedResult.data.questions;
       await createAiPreview(chatId, generated, route.cls, route.subject, canonicalChapter, true);
       answer = "✅ " + generated.length + " MCQ का preview भेज दिया है। Save करने के लिए preview में <b>Confirm & Save</b> दबाएं।";
     }
@@ -602,6 +602,55 @@ assistantActionEngine.register("question_bank.save_generated", {
     return { saved: verified, duplicates: pendingAi.questions.length - additions.length, total: saved.length };
   },
   verify: result => Boolean(result && (result.skipped || (result.saved > 0 && result.saved <= result.total)))
+});
+assistantActionEngine.register("question_bank.count", {
+  requiresAdmin: true,
+  handler: async ({ scope = "all", cls = "", subject = "", chapter = "" }) => {
+    const bank = await db.getQuestions();
+    const rows = bank.filter(q =>
+      (!cls || normalizeAiClass(q.cls).toLowerCase() === normalizeAiClass(cls).toLowerCase()) &&
+      (!subject || String(q.subject || "").trim().toLowerCase() === String(subject).trim().toLowerCase()) &&
+      (!chapter || normalizeAiChapter(q.chapter) === normalizeAiChapter(chapter))
+    );
+    const classes = [...new Set(bank.map(q => String(q.cls || "").trim()).filter(Boolean))].sort();
+    const byClass = classes.map(name => ({
+      cls: name,
+      count: bank.filter(q => String(q.cls || "").trim().toLowerCase() === name.toLowerCase()).length
+    }));
+    const byChapter = [...new Set(rows.map(q => String(q.chapter || "Unknown")))].sort().map(name => ({
+      chapter: name,
+      count: rows.filter(q => String(q.chapter || "Unknown") === name).length
+    }));
+    return { total: bank.length, count: rows.length, byClass, byChapter, scope };
+  },
+  verify: result => Number.isInteger(result?.total) && Number.isInteger(result?.count)
+});
+assistantActionEngine.register("question_bank.search", {
+  requiresAdmin: true,
+  handler: async ({ term, limit = 8 }) => {
+    const needle = String(term || "").trim().toLocaleLowerCase();
+    if (needle.length < 2) throw new Error("खोजने के लिए कम-से-कम 2 अक्षर/शब्द दें।");
+    const bank = await db.getQuestions();
+    const found = bank.filter(q => [q.cls, q.subject, q.chapter, q.hi, q.en].some(value =>
+      String(value || "").toLocaleLowerCase().includes(needle)
+    )).slice(0, Math.max(1, Math.min(20, Number(limit) || 8)));
+    return { term, totalMatches: bank.filter(q => [q.cls, q.subject, q.chapter, q.hi, q.en].some(value =>
+      String(value || "").toLocaleLowerCase().includes(needle)
+    )).length, questions: found };
+  },
+  verify: result => Array.isArray(result?.questions) && Number.isInteger(result?.totalMatches)
+});
+assistantActionEngine.register("question_bank.generate", {
+  requiresAdmin: true,
+  handler: async ({ request }) => {
+    if (!request?.cls || !request?.subject || !request?.chapter) {
+      throw new Error("MCQ generate करने के लिए Class, Subject और Chapter जरूरी हैं।");
+    }
+    const questions = await gemini.generateQuestions(request);
+    if (!Array.isArray(questions) || !questions.length) throw new Error("AI ने कोई valid question generate नहीं किया।");
+    return { questions, cls: request.cls, subject: request.subject, chapter: request.chapter };
+  },
+  verify: result => Array.isArray(result?.questions) && result.questions.length > 0
 });
 assistantActionEngine.register("practice.ask_random", {
   handler: async ({ chatId, senderId, filters = {} }) => ({
@@ -1331,12 +1380,15 @@ async function generateFromAiFlow(chatId, messageId, session, count) {
     escapeHtml(session.cls + " / " + session.subject + " / " + session.chapter.chapter),
     { inline_keyboard: [] });
   try {
-    const generated = await gemini.generateQuestions({
-      cls: session.cls, subject: session.subject, chapter: session.chapter.chapter,
-      count, difficulty: "medium", language: "both"
+    const generatedResult = await assistantActionEngine.execute("question_bank.generate", {
+      senderId: session.userId, request: {
+        cls: session.cls, subject: session.subject, chapter: session.chapter.chapter,
+        count, difficulty: "medium", language: "both"
+      }
     });
+    if (!generatedResult.ok) throw new Error(generatedResult.message);
     aiGenerationFlows.delete(String(chatId));
-    await createAiPreview(chatId, generated, session.cls, session.subject, session.chapter.chapter);
+    await createAiPreview(chatId, generatedResult.data.questions, session.cls, session.subject, session.chapter.chapter);
   } catch (error) {
     console.error("Telegram AI generator:", error.message);
     await reply(chatId, "⚠️ Question generation failed: " + escapeHtml(error.message), secondKeyboard);
