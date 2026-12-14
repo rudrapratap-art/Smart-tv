@@ -128,6 +128,21 @@ app.get("/api/learning/revision", guestReadLimit, async (req, res) => {
 });
 
 
+app.get("/api/guest/offline-pack", guestReadLimit, async (req,res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({error:"Question Bank अभी उपलब्ध नहीं है।"});
+    const filters={cls:String(req.query.cls||"").trim(),subject:String(req.query.subject||"").trim(),chapter:String(req.query.chapter||"").trim()};
+    if(Object.values(filters).some(value=>!value)) return res.status(400).json({error:"Class, Subject और Chapter जरूरी हैं।"});
+    const count=Math.max(1,Math.min(50,Number.parseInt(req.query.count,10)||50));
+    const all=await db.getQuestions();
+    const selected=all.filter(q=>String(q.cls)===filters.cls&&String(q.subject)===filters.subject&&String(q.chapter)===filters.chapter)
+      .filter(q=>Array.isArray(q.opts)&&q.opts.length===4&&Number.isInteger(Number(q.answer))).slice(0,count);
+    if(!selected.length) return res.status(404).json({error:"इस चयन में प्रश्न उपलब्ध नहीं हैं।"});
+    res.set("Cache-Control","no-store");
+    res.json({filters,savedAt:new Date().toISOString(),questions:selected.map(q=>({id:q.id,hi:q.hi,en:q.en,opts:q.opts,answer:Number(q.answer),explain:q.explain||""}))});
+  } catch(error) { console.error("Offline pack:",error.message);res.status(500).json({error:"Offline pack नहीं बन सका।"}); }
+});
+
 app.get("/api/guest/catalog", guestReadLimit, async (req, res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({ error: "Question Bank अभी उपलब्ध नहीं है।" });
