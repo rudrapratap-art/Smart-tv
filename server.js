@@ -11,6 +11,7 @@ const guestQuiz = require("./lib/guest-quiz");
 const aiAssistant = require("./lib/ai-assistant");
 const aiLearning = require("./lib/ai-learning");
 const teacherDashboard = require("./lib/teacher-dashboard");
+const gamification = require("./lib/gamification");
 
 const app = express();
 app.set("trust proxy", 1);
@@ -219,14 +220,146 @@ app.post("/api/guest/submit", guestSubmitLimit, async (req, res) => {
         is_correct: item.isCorrect
       }))
     };
-    if (db.isConfigured()) await db.saveStudentQuizAttempt(attempt);
+    let pointsAwarded = 0;
+    let earnedBadges = [];
+    if (db.isConfigured()) {
+      await db.saveStudentQuizAttempt(attempt);
+      pointsAwarded = gamification.calculateQuizPoints(result);
+      await db.addGamificationPoints({
+        attempt_id: attemptId, student_name: studentName, class_name: attempt.class_name,
+        subject: attempt.subject, chapter: attempt.chapter, points: pointsAwarded,
+        correct: result.correct, total: result.total, percentage: result.percentage
+      });
+      const events = await db.getGamificationPoints(attempt.class_name);
+      const mine = events.filter(row => row.student_name.toLowerCase() === studentName.toLowerCase());
+      const days = [...new Set(mine.map(row => String(row.created_at || "").slice(0,10)).filter(Boolean))].sort().reverse();
+      let streak = 0;
+      const today = new Date().toISOString().slice(0,10);
+      let cursor = new Date(today + "T00:00:00Z");
+      if (days[0] && days[0] !== today) cursor.setUTCDate(cursor.getUTCDate() - 1);
+      for (const day of days) {
+        if (day !== cursor.toISOString().slice(0,10)) break;
+        streak++; cursor.setUTCDate(cursor.getUTCDate() - 1);
+      }
+      const stats = {
+        attempts: mine.length,
+        correct: mine.reduce((sum, row) => sum + Number(row.correct || 0), 0),
+        streak, percentage: Number(result.percentage) || 0
+      };
+      earnedBadges = gamification.getEarnedBadges(stats);
+      for (const badge of earnedBadges) {
+        await db.addGamificationBadge({
+          student_name: studentName, class_name: attempt.class_name,
+          badge_code: badge.code, badge_name: badge.name
+        });
+      }
+    }
     res.set("Cache-Control", "no-store");
-    res.json({ ok: true, result, cloudSaved: db.isConfigured() });
+    res.json({ ok: true, result, cloudSaved: db.isConfigured(), pointsAwarded, earnedBadges });
   } catch (error) {
     console.error("Guest quiz submission:", error.message);
     const clientError = /answer|question|duplicate|option|invalid|session|submit|submission/i.test(error.message);
     res.status(clientError ? 400 : 500).json({ error: clientError ? error.message : "Test result calculate नहीं हो सका।" });
   }
+});
+
+
+app.get("/api/gamification/leaderboard", guestReadLimit, async (req, res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({ error: "Leaderboard database अभी उपलब्ध नहीं है।" });
+    const className = String(req.query.class || "").trim().slice(0,40);
+    const rows = await db.getGamificationPoints(className);
+    const students = new Map();
+    for (const row of rows) {
+      const key = String(row.student_name || "").trim().toLowerCase();
+      if (!key) continue;
+      const item = students.get(key) || { student_name: row.student_name, class_name: row.class_name, points: 0, quizzes: 0, correct: 0, total: 0 };
+      item.points += Number(row.points || 0); item.quizzes += 1;
+      item.correct += Number(row.correct || 0); item.total += Number(row.total || 0);
+      students.set(key, item);
+    }
+    const leaderboard = [...students.values()].map(item => ({ ...item, accuracy: Math.round(item.correct / Math.max(1,item.total) * 100) }))
+      .sort((a,b) => b.points-a.points || b.accuracy-a.accuracy).slice(0,50);
+    res.set("Cache-Control","no-store"); res.json({ leaderboard });
+  } catch (error) { console.error("Leaderboard:",error.message); res.status(500).json({error:"Leaderboard load नहीं हो सका।"}); }
+});
+
+app.get("/api/gamification/badges", guestReadLimit, async (req,res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({error:"Badges database अभी उपलब्ध नहीं है।"});
+    const name=String(req.query.studentName||"").trim().slice(0,60);
+    const cls=String(req.query.class||"").trim().slice(0,40);
+    res.set("Cache-Control","no-store");
+    res.json({badges:await db.getGamificationBadges(name,cls)});
+  } catch(error) { console.error("Badges:",error.message); res.status(500).json({error:"Badges load नहीं हो सके।"}); }
+});
+
+app.post("/api/team-battles", requireAdmin, async (req,res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({error:"Database is not configured"});
+    const battle=gamification.normalizeBattleInput(req.body||{});
+    const saved=await db.createTeamBattle({...battle,status:"waiting"});
+    res.status(201).json({ok:true,battle:saved});
+  } catch(error) { res.status(/Battle/.test(error.message||"")?400:500).json({error:error.message||"Battle create नहीं हो सका।"}); }
+});
+app.get("/api/team-battles", guestReadLimit, async (req,res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({error:"Database is not configured"});
+    const className=String(req.query.class||"").trim().slice(0,40);
+    res.set("Cache-Control","no-store"); res.json({battles:await db.listTeamBattles(className)});
+  } catch(error) { res.status(500).json({error:"Battles load नहीं हो सके।"}); }
+});
+app.patch("/api/team-battles/:id", requireAdmin, async (req,res) => {
+  try {
+    const status=String(req.body?.status||"");
+    if (!["active","finished","cancelled"].includes(status)) return res.status(400).json({error:"Battle status मान्य नहीं है।"});
+    const battle=await db.updateTeamBattle(String(req.params.id).slice(0,50),{status,finished_at:status==="finished"?new Date().toISOString():null});
+    if (!battle) return res.status(404).json({error:"Battle नहीं मिला।"});
+    res.json({ok:true,battle});
+  } catch(error) { res.status(500).json({error:"Battle update नहीं हो सका।"}); }
+});
+app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({error:"Database is not configured"});
+    const battle=await db.getTeamBattle(String(req.params.id).slice(0,50));
+    if (!battle || battle.status!=="active") return res.status(409).json({error:"यह Team Battle active नहीं है।"});
+    const studentName=String(req.body?.studentName||"").trim().slice(0,60);
+    const questionId=String(req.body?.questionId||"").slice(0,100);
+    const selected=Number(req.body?.selectedOption);
+    if (!studentName || !questionId || !Number.isInteger(selected) || selected<0 || selected>3) return res.status(400).json({error:"Student, question और answer जरूरी हैं।"});
+    const team=(battle.teams||[]).find(item=>(item.members||[]).some(name=>String(name).toLowerCase()===studentName.toLowerCase()));
+    if (!team) return res.status(403).json({error:"आप इस Battle की किसी Team में शामिल नहीं हैं।"});
+    const question=(await db.getQuestions()).find(item=>String(item.id)===questionId);
+    if (!question) return res.status(404).json({error:"Question नहीं मिला।"});
+    const isCorrect=selected===Number(question.answer);
+    const answer=await db.addTeamBattleAnswer({
+      battle_id:battle.id,question_id:questionId,student_name:studentName,
+      team_name:team.name,selected_option:selected,is_correct:isCorrect,points:isCorrect?10:0
+    });
+    if (!answer) return res.status(409).json({error:"इस प्रश्न का उत्तर पहले ही submit हो चुका है।"});
+    res.json({ok:true,isCorrect,points:isCorrect?10:0});
+  } catch(error) { console.error("Team Battle answer:",error.message); res.status(500).json({error:"Answer save नहीं हो सका।"}); }
+});
+app.get("/api/team-battles/:id/score", guestReadLimit, async (req,res) => {
+  try {
+    const answers=await db.getTeamBattleAnswers(String(req.params.id).slice(0,50));
+    const teams=new Map();
+    for(const answer of answers){const row=teams.get(answer.team_name)||{team:answer.team_name,points:0,correct:0,answers:0};row.points+=Number(answer.points||0);row.correct+=answer.is_correct?1:0;row.answers++;teams.set(answer.team_name,row);}
+    res.set("Cache-Control","no-store");res.json({teams:[...teams.values()].sort((a,b)=>b.points-a.points)});
+  } catch(error) { res.status(500).json({error:"Battle score load नहीं हुआ।"}); }
+});
+
+app.post("/api/ai/image-questions", requireAdmin, async (req,res) => {
+  try {
+    const input=req.body||{};
+    if (!String(input.cls||"").trim() || !String(input.subject||"").trim() || !String(input.chapter||"").trim()) return res.status(400).json({error:"Class, Subject और Chapter जरूरी हैं।"});
+    const questions=await gemini.generateQuestionsFromImage({
+      imageData:input.imageData,mimeType:input.mimeType,cls:String(input.cls).slice(0,40),
+      subject:String(input.subject).slice(0,60),chapter:String(input.chapter).slice(0,100),
+      count:input.count,language:input.language
+    });
+    res.set("Cache-Control","no-store");res.json({ok:true,questions});
+  } catch(error) { console.error("Image question generation:",error.message);res.status(/जरूरी|केवल|Image size/.test(error.message||"")?400:502).json({error:error.message||"Image से प्रश्न नहीं बन सके।"}); }
 });
 
 app.get("/api/analytics", requireAdmin, async (req, res) => {
