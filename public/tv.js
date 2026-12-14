@@ -153,3 +153,25 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) document.body.focus();
 });
 render();
+
+async function refreshTeamBattle() {
+  const overlay=$("tvBattleOverlay");
+  if(!overlay)return;
+  try {
+    const current=state.questions?.[Math.max(0,Math.min(Number(state.index)||0,(state.questions||[]).length-1))];
+    const cls=String(current?.cls||"").trim();
+    if(!cls){overlay.classList.add("hidden");return;}
+    const response=await fetch("/api/team-battles?class="+encodeURIComponent(cls),{cache:"no-store"});
+    const data=await response.json();
+    const battle=(data.battles||[]).find(item=>item.status==="active");
+    if(!battle){overlay.classList.add("hidden");return;}
+    const scoreResponse=await fetch("/api/team-battles/"+encodeURIComponent(battle.id)+"/score",{cache:"no-store"});
+    const scoreData=await scoreResponse.json();
+    const scores=new Map((scoreData.teams||[]).map(item=>[item.team,item]));
+    const teams=(battle.teams||[]).map(team=>({name:team.name,points:scores.get(team.name)?.points||0,correct:scores.get(team.name)?.correct||0})).sort((a,b)=>b.points-a.points);
+    $("tvBattleTitle").textContent=battle.title||"";
+    $("tvBattleScores").innerHTML=teams.map((team,index)=>'<div class="tv-battle-team"><b>'+(index+1)+'. '+escHtml(team.name)+'</b><strong>'+team.points+' PTS</strong><small>'+team.correct+' correct</small></div>').join("");
+    overlay.classList.remove("hidden");
+  } catch(error) { overlay?.classList.add("hidden"); }
+}
+setInterval(refreshTeamBattle,5000);
