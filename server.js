@@ -322,7 +322,7 @@ app.get("/api/team-battles", guestReadLimit, async (req,res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({error:"Database is not configured"});
     const className=String(req.query.class||"").trim().slice(0,40);
-    res.set("Cache-Control","no-store"); res.json({battles:await db.listTeamBattles(className)});
+    res.set("Cache-Control","no-store"); res.json({battles:(await db.listTeamBattles(className)).map(({teams,...battle})=>({...battle,teams:(teams||[]).map(team=>({name:team.name,memberCount:(team.members||[]).length}))}))});
   } catch(error) { res.status(500).json({error:"Battles load नहीं हो सके।"}); }
 });
 app.patch("/api/team-battles/:id", requireAdmin, async (req,res) => {
@@ -333,6 +333,18 @@ app.patch("/api/team-battles/:id", requireAdmin, async (req,res) => {
     if (!battle) return res.status(404).json({error:"Battle नहीं मिला।"});
     res.json({ok:true,battle});
   } catch(error) { res.status(500).json({error:"Battle update नहीं हो सका।"}); }
+});
+app.post("/api/team-battles/:id/join", guestCheckLimit, async (req,res) => {
+  try {
+    const battle=await db.getTeamBattle(String(req.params.id).slice(0,50));
+    if(!battle || battle.status!=="active") return res.status(409).json({error:"यह Team Battle active नहीं है।"});
+    const studentName=String(req.body?.studentName||"").trim().slice(0,60);
+    if(!studentName) return res.status(400).json({error:"Student name जरूरी है।"});
+    const team=(battle.teams||[]).find(item=>(item.members||[]).some(name=>String(name).toLowerCase()===studentName.toLowerCase()));
+    if(!team) return res.status(403).json({error:"आप इस Battle की किसी Team में शामिल नहीं हैं।"});
+    res.set("Cache-Control","no-store");
+    res.json({ok:true,battle:{id:battle.id,title:battle.title,class_name:battle.class_name},team:{name:team.name}});
+  } catch(error) { res.status(500).json({error:"Battle join नहीं हो सका।"}); }
 });
 app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
   try {
