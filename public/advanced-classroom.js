@@ -66,7 +66,7 @@
     if(!$("leaderboardList"))return;
     $("leaderboardList").innerHTML="<p class='muted'>Leaderboard loading…</p>";
     try{
-      const cls=$("leaderboardClass").value;const response=await fetch("/api/gamification/leaderboard?"+new URLSearchParams(cls?{class:cls}:{}));const data=await response.json();if(!response.ok)throw new Error(data.error||"Load failed");
+      const cls=$("leaderboardClass").value,period=$("leaderboardPeriod")?.value||"all";const filters={period};if(cls)filters.class=cls;const response=await fetch("/api/gamification/leaderboard?"+new URLSearchParams(filters));const data=await response.json();if(!response.ok)throw new Error(data.error||"Load failed");
       $("leaderboardList").innerHTML=data.leaderboard.length?'<table class="reward-table"><thead><tr><th>Rank</th><th>Student</th><th>Class</th><th>Points</th><th>Accuracy</th></tr></thead><tbody>'+data.leaderboard.map((row,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(row.student_name)+'</td><td>'+esc(row.class_name)+'</td><td><b>'+row.points+'</b></td><td>'+row.accuracy+'%</td></tr>').join("")+'</tbody></table>':"<p class='muted'>अभी कोई points नहीं हैं। पहला Practice Quiz शुरू करें।</p>";
     }catch(error){$("leaderboardList").textContent=error.message;}
   }
@@ -77,7 +77,7 @@
     }catch(error){$("studentBadges").textContent=error.message;}
   }
   if($("refreshLeaderboard"))$("refreshLeaderboard").onclick=loadLeaderboard;
-  if($("leaderboardClass"))$("leaderboardClass").onchange=loadLeaderboard;
+  if($("leaderboardClass"))$("leaderboardClass").onchange=loadLeaderboard;if($("leaderboardPeriod"))$("leaderboardPeriod").onchange=loadLeaderboard;
   if($("badgeStudentName"))$("badgeStudentName").onchange=loadBadges;
   async function loadBattles(){
     if(!$("teamBattleList"))return;
