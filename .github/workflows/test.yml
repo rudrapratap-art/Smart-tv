@@ -2,9 +2,9 @@ name: Node.js checks
 
 on:
   push:
-    branches: [main, feature/telegram-supabase]
+    branches: [main, feature/telegram-supabase, feature/phase3-teacher-dashboard]
   pull_request:
-    branches: [main, feature/telegram-supabase]
+    branches: [main, feature/telegram-supabase, feature/phase3-teacher-dashboard]
 
 permissions:
   contents: read
