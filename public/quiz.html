@@ -60,6 +60,25 @@
     <section class="panel history-panel" id="historyPanel">
       <div class="panel-heading"><div><span class="eyebrow">YOUR JOURNEY</span><h2>पिछले टेस्ट</h2><p>इस डिवाइस पर सेव किए गए हाल के रिजल्ट।</p></div><button class="text-btn" id="clearHistory" type="button">History साफ करें</button></div>
       <div id="historyList" class="history-list"><p class="empty-state">अभी कोई टेस्ट नहीं दिया गया है।</p></div>
+
+    <section class="panel learning-panel" id="learningPanel">
+      <div class="panel-heading"><div><span class="eyebrow">AI LEARNING SYSTEM</span><h2>AI Tutor & Smart Revision</h2><p>अपना doubt पूछें और कमजोर chapters का revision करें।</p></div><span class="step-number">AI</span></div>
+      <div class="learning-grid">
+        <form id="doubtForm" class="learning-card">
+          <h3>🤖 AI Doubt Solver</h3>
+          <label class="field">अपना सवाल लिखें<textarea id="doubtQuestion" rows="4" maxlength="1200" placeholder="जैसे: विद्युत धारा और विभवांतर में क्या अंतर है?" required></textarea></label>
+          <label class="field">उत्तर की भाषा<select id="doubtLanguage"><option value="hi">हिंदी / Hinglish</option><option value="en">English</option></select></label>
+          <button class="primary-btn" id="askDoubtBtn" type="submit">AI से समझें</button>
+          <div id="doubtAnswer" class="learning-answer" aria-live="polite"></div>
+        </form>
+        <div class="learning-card">
+          <h3>🎯 Smart Practice & Automatic Revision</h3>
+          <p class="learning-copy">आपके पिछले टेस्ट के आधार पर कम accuracy वाले chapters पहचाने जाएँगे। सबसे कमजोर chapter से एक नया practice test शुरू कर सकते हैं।</p>
+          <button class="outline-btn" id="loadRevisionBtn" type="button">मेरा Revision Plan देखें</button>
+          <div id="revisionPlan" class="revision-plan" aria-live="polite"><p class="empty-state">पहले अपना नाम और कक्षा भरें, फिर revision plan देखें।</p></div>
+          <button class="primary-btn hidden" id="smartPracticeBtn" type="button">सबसे कमजोर Chapter की Practice करें →</button>
+        </div>
+      </div>
     </section>
 
     <section class="panel test-panel hidden" id="testPanel">
