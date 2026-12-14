@@ -612,10 +612,10 @@ assistantActionEngine.register("question_bank.count", {
       (!subject || String(q.subject || "").trim().toLowerCase() === String(subject).trim().toLowerCase()) &&
       (!chapter || normalizeAiChapter(q.chapter) === normalizeAiChapter(chapter))
     );
-    const classes = [...new Set(bank.map(q => String(q.cls || "").trim()).filter(Boolean))].sort();
+    const classes = [...new Set(rows.map(q => String(q.cls || "").trim()).filter(Boolean))].sort();
     const byClass = classes.map(name => ({
       cls: name,
-      count: bank.filter(q => String(q.cls || "").trim().toLowerCase() === name.toLowerCase()).length
+      count: rows.filter(q => String(q.cls || "").trim().toLowerCase() === name.toLowerCase()).length
     }));
     const byChapter = [...new Set(rows.map(q => String(q.chapter || "Unknown")))].sort().map(name => ({
       chapter: name,
@@ -1367,7 +1367,7 @@ async function createAiPreview(chatId, generated, cls, subject, chapter, allowEx
     ]] }
   });
 }
-async function generateFromAiFlow(chatId, messageId, session, count) {
+async function generateFromAiFlow(chatId, messageId, session, count, senderId) {
   const bank = await db.getQuestions();
   if (hasExistingChapterQuestions(bank, session.cls, session.subject, session.chapter.chapter)) {
     await showAiChapterSelection(chatId, messageId, session);
@@ -1381,7 +1381,7 @@ async function generateFromAiFlow(chatId, messageId, session, count) {
     { inline_keyboard: [] });
   try {
     const generatedResult = await assistantActionEngine.execute("question_bank.generate", {
-      senderId: session.userId, request: {
+      senderId, request: {
         cls: session.cls, subject: session.subject, chapter: session.chapter.chapter,
         count, difficulty: "medium", language: "both"
       }
@@ -1811,7 +1811,7 @@ async function handleUpdate(update, io) {
           return;
         }
         if (action === "count" && session.stage === "count" && session.counts.includes(Number(rawIndex))) {
-          await generateFromAiFlow(chatId, callback.message.message_id, session, Number(rawIndex));
+          await generateFromAiFlow(chatId, callback.message.message_id, session, Number(rawIndex), senderId);
           return;
         }
         throw new Error("यह selection अब valid नहीं है। फिर से शुरू करें।");
