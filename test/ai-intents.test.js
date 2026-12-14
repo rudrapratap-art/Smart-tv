@@ -8,6 +8,23 @@ test("recognizes random Class 10 Science practice without generating questions",
   });
 });
 
+test("recognizes spaced ordinal class formats and uses the latest class in context", () => {
+  assert.deepEqual(parseRandomPracticeRequest("10 th science ka ek random MCQ do"), {
+    cls: "Class 10", subject: "Science", chapter: ""
+  });
+  assert.deepEqual(parseRandomPracticeRequest("Class 10 science ka question pucho", [
+    { role: "user", content: "Class 6 Science ka question pucho" }
+  ]), { cls: "Class 10", subject: "Science", chapter: "" });
+});
+
+test("parses a class-only follow-up for an active practice session", () => {
+  const { parsePracticeContextUpdate } = require("../lib/ai-intents");
+  assert.deepEqual(parsePracticeContextUpdate("Class 10"), { cls: "Class 10" });
+  assert.deepEqual(parsePracticeContextUpdate("10 th"), { cls: "Class 10" });
+  assert.deepEqual(parsePracticeContextUpdate("कक्षा 9"), { cls: "Class 9" });
+  assert.equal(parsePracticeContextUpdate("Class 10 Science"), null);
+});
+
 test("uses recent context for any-chapter Science practice", () => {
   assert.deepEqual(parseRandomPracticeRequest("Science ka koi bhi chapter ka koi bhi question puchho", [
     { role: "user", content: "Class 10 Science" }
