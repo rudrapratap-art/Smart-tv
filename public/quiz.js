@@ -204,9 +204,9 @@
       selectedOption:state.answers.has(String(question.id)) ? state.answers.get(String(question.id)) : null
     }));
     try {
-      const data = await api("/api/guest/submit", {method:"POST",body:JSON.stringify({attemptId:state.attemptId,answers})});
-      state.lastResult = data.result;
       const profile = (()=>{try{return JSON.parse(localStorage.getItem("sc_guest_profile")||"{}")}catch{return {}}})();
+      const data = await api("/api/guest/submit", {method:"POST",body:JSON.stringify({attemptId:state.attemptId,answers,studentName:profile.name||"Student",mode:state.mode})});
+      state.lastResult = data.result;
       saveHistory({
         name:profile.name||"Student",cls:state.filters.cls,subject:state.filters.subject,chapter:state.filters.chapter,
         mode:state.mode,total:data.result.total,correct:data.result.correct,percentage:data.result.percentage,date:new Date().toISOString()
