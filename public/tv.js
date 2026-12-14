@@ -174,4 +174,5 @@ async function refreshTeamBattle() {
     overlay.classList.remove("hidden");
   } catch(error) { overlay?.classList.add("hidden"); }
 }
+refreshTeamBattle();
 setInterval(refreshTeamBattle,5000);
