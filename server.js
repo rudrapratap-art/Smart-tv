@@ -353,7 +353,7 @@ app.get("/api/teacher/students", requireAdmin, async (req, res) => {
 app.post("/api/teacher/students", requireAdmin, async (req, res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
-    const full_name = String(req.body?.full_name || "").trim().replace(/\\s+/g, " ").slice(0, 100);
+    const full_name = String(req.body?.full_name || "").trim().replace(/\s+/g, " ").slice(0, 100);
     const class_name = String(req.body?.class_name || "").trim().slice(0, 40);
     const roll_number = String(req.body?.roll_number || "").trim().slice(0, 30) || null;
     if (full_name.length < 2 || !class_name) return res.status(400).json({ error: "विद्यार्थी का नाम और कक्षा जरूरी है।" });
@@ -368,7 +368,7 @@ app.post("/api/teacher/students", requireAdmin, async (req, res) => {
 app.put("/api/teacher/students/:id", requireAdmin, async (req, res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
-    const full_name = String(req.body?.full_name || "").trim().replace(/\\s+/g, " ").slice(0, 100);
+    const full_name = String(req.body?.full_name || "").trim().replace(/\s+/g, " ").slice(0, 100);
     const class_name = String(req.body?.class_name || "").trim().slice(0, 40);
     const roll_number = String(req.body?.roll_number || "").trim().slice(0, 30) || null;
     if (full_name.length < 2 || !class_name) return res.status(400).json({ error: "विद्यार्थी का नाम और कक्षा जरूरी है।" });
@@ -397,7 +397,7 @@ app.get("/api/teacher/attendance", requireAdmin, async (req, res) => {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
     const className = String(req.query.class || "").trim().slice(0, 40);
     const date = String(req.query.date || "").trim();
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z"))) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z"))) {
       return res.status(400).json({ error: "Attendance की सही तारीख चुनें।" });
     }
     res.set("Cache-Control", "no-store");
@@ -413,7 +413,7 @@ app.post("/api/teacher/attendance", requireAdmin, async (req, res) => {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
     const date = String(req.body?.date || "").trim();
     const records = req.body?.records;
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) ||
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) ||
         !Array.isArray(records) || records.length > 300) {
       return res.status(400).json({ error: "Attendance date या records मान्य नहीं हैं।" });
     }
@@ -440,7 +440,7 @@ app.get("/api/teacher/attendance/report", requireAdmin, async (req, res) => {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
     const month = String(req.query.month || "").trim();
     const className = String(req.query.class || "").trim().slice(0, 40);
-    if (!/^\\d{4}-\\d{2}$/.test(month)) return res.status(400).json({ error: "महीना YYYY-MM format में चुनें।" });
+    if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ error: "महीना YYYY-MM format में चुनें।" });
     const fromDate = month + "-01";
     const toDate = new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5,7)), 0)).toISOString().slice(0,10);
     const records = await db.getAttendanceReport(className, fromDate, toDate);
@@ -609,6 +609,8 @@ io.on("connection", socket => {
       if (joinedRoom !== socket.id) socket.leave(joinedRoom);
     }
     socket.join(room);
+    socket.data.room = room;
+    socket.data.role = socket.data.isAdmin ? "teacher" : "display";
     socket.emit("joined", room);
     try {
       const questions = db.isConfigured() ? await db.getQuestions() : [];
