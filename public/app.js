@@ -641,7 +641,7 @@ async function loadTeamBattleList(){
    const controls=b.status==="waiting"?"<button type='button' class='primary battle-activate' data-id='"+id+"'>▶ Start Battle</button>":b.status==="active"?"<button type='button' class='secondary battle-finish' data-id='"+id+"'>Finish Battle</button>":"";
    return "<article class='control-card' style='margin-top:12px'><b>"+title+"</b><p class='muted'>"+classroomEscape(b.class_name)+" • Status: "+status+"</p><p>"+(b.teams||[]).map(t=>classroomEscape(t.name)+" ("+Number(t.memberCount||0)+" students)").join(" vs ")+"</p>"+controls+" <a class='secondary' href='/battle.html?battle="+encodeURIComponent(b.id)+"' target='_blank' rel='noopener'>Student Join Page</a> <button type='button' class='secondary battle-score' data-id='"+id+"'>View Score</button></article>";
   }).join(""):"<p class='muted'>इस Class में अभी कोई Team Battle नहीं है।</p>";
-  root.insertAdjacentHTML("beforeend",html);
+  let cards=root.querySelector(".team-battle-cards");if(!cards){cards=document.createElement("div");cards.className="team-battle-cards";root.appendChild(cards);}cards.innerHTML=html;
   root.querySelectorAll(".battle-activate").forEach(button=>button.addEventListener("click",()=>setTeamBattleStatus(button.dataset.id,"active")));
   root.querySelectorAll(".battle-finish").forEach(button=>button.addEventListener("click",()=>setTeamBattleStatus(button.dataset.id,"finished")));
   root.querySelectorAll(".battle-score").forEach(button=>button.addEventListener("click",()=>showTeamBattleScore(button.dataset.id)));
