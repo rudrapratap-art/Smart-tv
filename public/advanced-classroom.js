@@ -46,10 +46,9 @@
   if ($("saveImageQuestions")) $("saveImageQuestions").onclick=async()=>{
     if(!imageQuestions.length)return;
     try{
-      const response=await fetch("/api/questions",{headers:{"X-Admin-Key":adminKey()}});const data=await response.json();if(!response.ok)throw new Error(data.error||"Question Bank load failed");
-      const questions=[...(data.questions||[]),...imageQuestions];
-      const saved=await fetch("/api/questions",{method:"PUT",headers:authHeaders(),body:JSON.stringify({questions})});const result=await saved.json();if(!saved.ok)throw new Error(result.error||"Save failed");
-      $("imageQuestionStatus").textContent=result.count+" questions Question Bank में save हुए।";$("saveImageQuestions").classList.add("hidden");imageQuestions=[];
+      const saved=await fetch("/api/questions/append",{method:"POST",headers:authHeaders(),body:JSON.stringify({questions:imageQuestions})});
+      const result=await saved.json();if(!saved.ok)throw new Error(result.error||"Save failed");
+      $("imageQuestionStatus").textContent=result.count+" नए प्रश्न Question Bank में save हुए।";$("saveImageQuestions").classList.add("hidden");imageQuestions=[];
     }catch(error){$("imageQuestionStatus").textContent=error.message;}
   };
   if ($("downloadOfflinePack")) $("downloadOfflinePack").onclick=async()=>{
@@ -89,7 +88,7 @@
     if(!adminKey()){$("battleStatus").textContent="पहले Settings में Admin Key सेव करें।";return;}
     const members=id=>$ (id).value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);
     const payload={title:$("battleTitle").value,class_name:$("battleClass").value,teams:[{name:$("teamAName").value,members:members("teamAMembers")},{name:$("teamBName").value,members:members("teamBMembers")}]};
-    try{const response=await fetch("/api/team-battles",{method:"POST",headers:authHeaders(),body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||"Create failed");$("battleStatus").textContent="Battle तैयार है। Start दबाएँ। ID: "+data.battle.id;await loadBattles();}
+    try{const response=await fetch("/api/team-battles",{method:"POST",headers:authHeaders(),body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||"Create failed");$("battleStatus").innerHTML="Battle तैयार है। Start दबाएँ। ID: <b>"+esc(data.battle.id)+"</b><br><b>हर विद्यार्थी का निजी Access Code:</b><br>"+(data.memberCodes||[]).map(item=>esc(item.student_name)+" ("+esc(item.team_name)+"): <code>"+esc(item.access_code)+"</code>").join("<br>")+"<br>Codes विद्यार्थियों को अलग-अलग दें।";await loadBattles();}
     catch(error){$("battleStatus").textContent=error.message;}
   };
   if($("teamBattleList"))$("teamBattleList").onclick=async event=>{
