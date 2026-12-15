@@ -2,7 +2,7 @@ name: Node.js checks
 
 on:
   push:
-    branches: [main, feature/telegram-supabase, feature/phase3-teacher-dashboard, feature/phase4-5-gamification-advanced, fix/phase3-5-audit-security, fix/offline-team-battle-ui, fix/telegram-quiz-intent-routing]
+    branches: [main, feature/telegram-supabase, feature/phase3-teacher-dashboard, feature/phase4-5-gamification-advanced, fix/phase3-5-audit-security, fix/offline-team-battle-ui, fix/telegram-quiz-intent-routing, feature/team-battle-student-ux]
   pull_request:
     branches: [main, feature/telegram-supabase, feature/phase3-teacher-dashboard, feature/phase4-5-gamification-advanced, fix/phase3-5-audit-security, fix/offline-team-battle-ui, fix/telegram-quiz-intent-routing]
 
