@@ -34,7 +34,7 @@ test("Teacher can start and finish a Quiz Room and share the student room page",
 });
 test("Quiz Room instructions tell students to use only the shared password",()=>{
  assert.ok(dashboard.includes("Room Password"));
- assert.ok(dashboard.includes("Student Room Page"));
+ assert.ok(app.includes("Student Room Page"));
  assert.ok(dashboard.includes("Subject"));
  assert.ok(dashboard.includes("Chapter"));
 });
