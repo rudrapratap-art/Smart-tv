@@ -374,7 +374,7 @@ app.post("/api/team-battles", requireAdmin, async (req,res) => {
       ok:true,battle:saved,
       memberCodes:memberCodes.map(({student_name,team_name,access_code})=>({student_name,team_name,access_code}))
     });
-  } catch(error) { res.status(/Battle/.test(error.message||"")?400:500).json({error:error.message||"Battle create नहीं हो सका।"}); }
+  } catch(error) { res.status(/Battle|Room|जरूरी|valid password/i.test(error.message||"")?400:500).json({error:error.message||"Battle create नहीं हो सका।"}); }
 });
 app.get("/api/team-battles", guestReadLimit, async (req,res) => {
   try {
