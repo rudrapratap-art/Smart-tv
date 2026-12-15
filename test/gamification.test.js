@@ -33,3 +33,21 @@ test("Team Battle rejects questions outside the battle class", () => {
   assert.equal(isQuestionInBattleClass(battle, { cls: "" }), false);
   assert.equal(isQuestionInBattleClass({}, { cls: "Class 10" }), false);
 });
+
+test("room-mode battle accepts empty team rosters and stores teacher-selected settings",()=>{
+ const room=normalizeBattleInput({
+  room_mode:true,class_name:"Class 10",subject:"Science",chapter:"Electricity",
+  password_hash:"a".repeat(64),
+  teams:[{name:"Blue",members:[]},{name:"Red",members:[]}]
+ });
+ assert.equal(room.room_mode,true);
+ assert.equal(room.teams[0].room_subject,"Science");
+ assert.equal(room.teams[0].room_chapter,"Electricity");
+ assert.equal(room.teams[0].room_password_hash,"a".repeat(64));
+});
+test("room-mode battle rejects missing password or test chapter",()=>{
+ assert.throws(()=>normalizeBattleInput({
+  room_mode:true,class_name:"Class 10",subject:"Science",chapter:"",
+  password_hash:"a".repeat(64),teams:[{name:"A",members:[]},{name:"B",members:[]}]
+ }),/Room/);
+});
