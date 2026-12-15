@@ -3,6 +3,7 @@ const gemini = require("./lib/gemini");
 const { broadcastClassroomState } = require("./lib/classroom-state");
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
+let webhookConfigured = false;
 const ADMIN_IDS = new Set([...(process.env.TELEGRAM_ADMIN_IDS || "").split(","), process.env.TELEGRAM_ADMIN_ID || ""] .map(id => id.trim()).filter(Boolean));
 function isAuthorizedAdmin(userId) { return ADMIN_IDS.has(String(userId || "")); }
 const DEFAULT_ROOM = String(process.env.CLASSROOM_ROOM || "CLASS10").toUpperCase();
@@ -2391,6 +2392,7 @@ async function recoverActiveQuizRuns() {
 }
 
 async function configureWebhook() {
+  webhookConfigured = false;
   if (!BOT_TOKEN) return;
   const base = (process.env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET || "";
@@ -2434,7 +2436,14 @@ async function configureWebhook() {
       { command: "quizstop", description: "Stop the active Telegram group quiz" }
     ]
   });
-  console.log("Telegram webhook registered.");
+  const webhookInfo = await telegram("getWebhookInfo");
+  webhookConfigured = webhookInfo.url === `${base}/telegram/webhook`;
+  if (!webhookConfigured) throw new Error("Telegram webhook URL verification failed.");
+  console.log("Telegram webhook registered and verified.");
 }
 
-module.exports = { handleUpdate, configureWebhook, recoverActiveQuizRuns };
+function isWebhookConfigured() {
+  return webhookConfigured;
+}
+
+module.exports = { handleUpdate, configureWebhook, recoverActiveQuizRuns, isWebhookConfigured };
