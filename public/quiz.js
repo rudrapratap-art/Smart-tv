@@ -63,6 +63,7 @@
   }
   function showPanel(panel) {
     ["setupPanel","historyPanel","testPanel","resultPanel"].forEach(id => $(id).classList.toggle("hidden", id !== panel));
+    $("learningPanel").classList.toggle("hidden", panel === "testPanel");
   }
   function selectedMode() { return document.querySelector('input[name="mode"]:checked')?.value || "practice"; }
   function updateModeUI() {
@@ -204,15 +205,17 @@
       selectedOption:state.answers.has(String(question.id)) ? state.answers.get(String(question.id)) : null
     }));
     try {
-      const data = await api("/api/guest/submit", {method:"POST",body:JSON.stringify({attemptId:state.attemptId,answers})});
-      state.lastResult = data.result;
       const profile = (()=>{try{return JSON.parse(localStorage.getItem("sc_guest_profile")||"{}")}catch{return {}}})();
+      const data = await api("/api/guest/submit", {method:"POST",body:JSON.stringify({attemptId:state.attemptId,answers,studentName:profile.name||"Student",mode:state.mode})});
+      state.lastResult = data.result;
+      state.lastRewards = { pointsAwarded: data.pointsAwarded || 0, earnedBadges: data.earnedBadges || [] };
       saveHistory({
         name:profile.name||"Student",cls:state.filters.cls,subject:state.filters.subject,chapter:state.filters.chapter,
         mode:state.mode,total:data.result.total,correct:data.result.correct,percentage:data.result.percentage,date:new Date().toISOString()
       });
       renderResult(data.result);
       showPanel("resultPanel");
+      loadRevisionPlan();
     } catch (error) {
       toast(error.message); state.submitting = false;
       if (state.mode === "exam") startTimer(Math.max(1,Math.ceil((state.deadline-Date.now())/1000)));
@@ -226,6 +229,9 @@
     $("scorePercent").textContent = result.percentage+"%";
     $("resultTotal").textContent = result.total; $("resultCorrect").textContent = result.correct;
     $("resultWrong").textContent = result.wrong; $("resultSkipped").textContent = result.skipped;
+    const rewards=state.lastRewards||{pointsAwarded:0,earnedBadges:[]};
+    const rewardBox=$("rewardSummary");
+    if(rewardBox) rewardBox.innerHTML='<b>⭐ +'+Number(rewards.pointsAwarded||0)+' Points</b>'+(rewards.earnedBadges?.length?'<div>'+rewards.earnedBadges.map(badge=>'<span class="badge-chip">🏅 '+escapeHtml(badge.name)+'</span>').join(" ")+'</div>':'<small>अभ्यास जारी रखें और नए Badges कमाएँ।</small>');
     $("reviewList").innerHTML = result.review.map((item,index) => {
       const status = item.isCorrect ? "सही जवाब" : item.selectedOption === null ? "छोड़ा गया" : "गलत जवाब";
       return '<article class="review-item '+(item.isCorrect?"good":"bad")+'"><h4>'+(index+1)+'. '+escapeHtml(item.questionHi||item.questionEn)+'</h4>'+(item.questionHi&&item.questionEn?'<p>'+escapeHtml(item.questionEn)+'</p>':'')+'<p class="review-status">'+status+'</p><p>आपका जवाब: '+(item.selectedOption===null?"नहीं दिया":letters[item.selectedOption]+". "+escapeHtml(item.opts[item.selectedOption]))+'</p><p>सही जवाब: <b>'+letters[item.answer]+". "+escapeHtml(item.opts[item.answer])+'</b></p>'+(item.explain?'<p>Explanation: '+escapeHtml(item.explain)+'</p>':'')+'</article>';
@@ -239,6 +245,66 @@
     stopTimer(); state.questions=[]; state.attemptId=""; state.submitting=false; showPanel("setupPanel"); $("historyPanel").classList.remove("hidden");
     window.scrollTo({top:0,behavior:"smooth"});
   }
+  let revisionPlanCache = [];
+  async function loadRevisionPlan() {
+    const name = $("studentName").value.trim().slice(0,60);
+    const cls = $("classSelect").value;
+    if (!name || !cls) { toast("पहले विद्यार्थी का नाम और कक्षा भरें।"); return; }
+    const adminKey = localStorage.getItem("sc_admin_key") || "";
+    if (!adminKey) {
+      revisionPlanCache = [];
+      $("revisionPlan").innerHTML = '<p class="empty-state">Student performance report देखने के लिए Teacher को Admin Key से access देना होगा।</p>';
+      $("smartPracticeBtn").classList.add("hidden");
+      return;
+    }
+    $("revisionPlan").innerHTML = '<p class="learning-loading">आपका performance देखा जा रहा है…</p>';
+    $("loadRevisionBtn").disabled = true;
+    try {
+      const query = new URLSearchParams({studentName:name,cls});
+      const data = await api("/api/learning/revision?"+query.toString(), {headers:{"X-Admin-Key":adminKey}});
+      revisionPlanCache = data.weakChapters || [];
+      const rows = data.chapters || [];
+      $("revisionPlan").innerHTML = rows.length
+        ? rows.map((item,index) => '<div class="revision-row"><div><b>'+escapeHtml(item.chapter)+'</b><small>'+escapeHtml(item.subject)+' • '+item.tests+' test</small></div><strong class="'+(item.needs_revision?'revision-weak':'revision-good')+'">'+item.accuracy+'%</strong></div>').join("")
+        : '<p class="empty-state">'+escapeHtml(data.nextStep)+'</p>';
+      if (!rows.length) $("revisionPlan").innerHTML = '<p class="empty-state">'+escapeHtml(data.nextStep)+'</p>';
+      $("smartPracticeBtn").classList.toggle("hidden", !revisionPlanCache.length);
+      if (data.totalTests === 0) $("revisionPlan").innerHTML = '<p class="empty-state">'+escapeHtml(data.nextStep)+'</p>';
+    } catch (error) {
+      $("revisionPlan").innerHTML = '<p class="error-text">'+escapeHtml(error.message)+'</p>';
+      $("smartPracticeBtn").classList.add("hidden");
+    } finally { $("loadRevisionBtn").disabled = false; }
+  }
+  async function startSmartPractice() {
+    const target = revisionPlanCache[0];
+    if (!target) return;
+    $("classSelect").value = target.class_name;
+    updateSubjects();
+    $("subjectSelect").value = target.subject;
+    updateChapters();
+    $("chapterSelect").value = target.chapter;
+    $("countSelect").value = "10";
+    document.querySelector('input[name="mode"][value="practice"]').checked = true;
+    updateModeUI(); updateAvailable();
+    await startTest({preventDefault(){}});
+  }
+  async function askAiDoubt(event) {
+    event.preventDefault();
+    const question = $("doubtQuestion").value.trim();
+    if (!question) return;
+    const cls = $("classSelect").value, subject = $("subjectSelect").value, chapter = $("chapterSelect").value;
+    $("askDoubtBtn").disabled = true;
+    $("doubtAnswer").textContent = "AI आपके सवाल को समझ रहा है…";
+    try {
+      const data = await api("/api/learning/doubt", {method:"POST",body:JSON.stringify({
+        question, cls, subject, chapter, language:$("doubtLanguage").value
+      })});
+      $("doubtAnswer").textContent = data.answer || "AI ने उत्तर नहीं दिया।";
+    } catch (error) {
+      $("doubtAnswer").textContent = error.message;
+    } finally { $("askDoubtBtn").disabled = false; }
+  }
+
   async function init() {
     try {
       const data = await api("/api/guest/catalog");
@@ -256,6 +322,7 @@
       $("setupError").textContent = error.message;
     }
     renderHistory();
+    if ($("studentName").value.trim() && $("classSelect").value) loadRevisionPlan();
   }
   $("setupForm").addEventListener("submit",startTest);
   $("classSelect").addEventListener("change",updateSubjects);
@@ -272,5 +339,8 @@
   $("retryTest").addEventListener("click",()=>{if(state.lastResult){$("classSelect").value=state.filters.cls;updateSubjects();$("subjectSelect").value=state.filters.subject;updateChapters();$("chapterSelect").value=state.filters.chapter;$("studentName").value=(JSON.parse(localStorage.getItem("sc_guest_profile")||"{}").name||"");updateAvailable();$("countSelect").value=String(state.questions.length);startTest(new Event("submit",{cancelable:true}))}});
   $("newTest").addEventListener("click",resetToSetup);
   $("clearHistory").addEventListener("click",()=>{if(confirm("इस ब्राउज़र की पूरी test history साफ करें?")){localStorage.removeItem("sc_guest_history");renderHistory()}});
+  $("doubtForm").addEventListener("submit",askAiDoubt);
+  $("loadRevisionBtn").addEventListener("click",loadRevisionPlan);
+  $("smartPracticeBtn").addEventListener("click",startSmartPractice);
   updateModeUI(); init();
 })();

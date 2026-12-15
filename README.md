@@ -76,3 +76,24 @@ The existing V3 question bank is stored in each browser's localStorage. This int
 3. Students tap one of the four inline options. The first answer per Telegram account is recorded; repeat taps are rejected.
 4. The teacher sends `/quizstop` in the same group to close the quiz and see response totals and the correct option.
 5. Quiz sessions and responses are stored in Supabase. The correct answer is not shown to students when they submit.
+
+## Phase 4 – Gamification
+- Guest practice tests award 10 points per correct answer, a completion bonus, and a perfect-score bonus.
+- First Quiz, Quiz Ace, Century Club, 7-Day Streak, and Perfect Score badges are awarded automatically.
+- Dashboard → Rewards shows class/all-time, daily, weekly, and monthly leaderboards.
+- Teachers can create a two-team battle from Rewards. Start it, share the Student Battle link, and view team scores. The TV display shows a live team scoreboard while a battle is active.
+- Team Battle answers add points to the same student leaderboard.
+
+## Phase 5 – Advanced Classroom
+- Dashboard → Advanced AI includes Voice AI Teacher. It uses the existing AI doubt solver; speech recognition/synthesis depend on browser support.
+- Image Questions accepts JPG, PNG, and WEBP images up to 5 MB. Configure `IMAGE_QUESTION_MODEL` to a vision-capable model supported by the configured OpenRouter/FreeModel provider. Not every free model supports images.
+- Offline Practice downloads up to 50 questions per Class/Subject/Chapter to that browser's local storage. Open `/offline.html` after the pack is downloaded. Each phone/TV must download its own pack; offline results are stored locally and are not synced until a future online-sync enhancement.
+- Offline answer keys are stored on the same device because local grading must work without a server connection. Do not use offline packs on a shared/public device.
+
+
+## Guest Mode data integrity note
+- Guest Practice is intentionally login-free. Student display names are not verified identities, so leaderboard names can be reused or impersonated by another visitor. Quiz scoring is checked server-side, but use the Teacher-managed roster and Attendance records for official class records.
+- Team Battle access codes are private per-student credentials. Share each code only with its assigned student; regenerate a Battle if a code is exposed.
+
+## Phase 4–5 database
+Run `supabase/gamification_advanced.sql` in Supabase SQL Editor. It creates the points, badges, Team Battle, and answer tables with RLS enabled and service-role-only privileges. It also extends the existing two-month retention function; the existing daily cleanup schedule is retained.
