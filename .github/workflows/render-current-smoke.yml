@@ -41,6 +41,11 @@ jobs:
           if (!health.telegramConfigured) throw new Error("Render Telegram token is not configured");
           console.log("Live Render health OK; Supabase and Telegram credentials are configured.");
 
+          const socketResponse = await get("/socket.io/?EIO=4&transport=polling&t=smoke");
+          const socketHandshake = await socketResponse.text();
+          if (!socketHandshake.startsWith("0{")) throw new Error("Socket.IO handshake failed");
+          console.log("Socket.IO handshake OK.");
+          
           for (const page of ["/", "/quiz.html"]) {
             await get(page);
             console.log("Live page OK:", page);
