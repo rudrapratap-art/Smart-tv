@@ -1,35 +1,148 @@
 (() => {
- const $=id=>document.getElementById(id);let battle=null,questions=[],index=0,submitted=false,accessCode="";
- const esc=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- const battleId=new URLSearchParams(location.search).get("battle");
- async function join(){
-  const name=$("battleStudent").value.trim(),cls=$("battleClass").value,subject=$("battleSubject").value.trim(),chapter=$("battleChapter").value.trim();
-  accessCode=$("battleAccessCode").value.trim().toUpperCase();
-  if(!name||!subject||!chapter||!accessCode)throw new Error("Student name, access code, Subject और Chapter भरें।");
-  const bres=await fetch("/api/team-battles?class="+encodeURIComponent(cls)),bd=await bres.json();if(!bres.ok)throw new Error(bd.error||"Battle load failed");
-  const selected=(bd.battles||[]).find(item=>(!battleId||item.id===battleId)&&item.status==="active");
-  if(!selected)throw new Error("इस Class में अभी कोई active Team Battle नहीं है।");
-  const jres=await fetch("/api/team-battles/"+selected.id+"/join",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({studentName:name,accessCode})}),jd=await jres.json();
-  if(!jres.ok)throw new Error(jd.error||"Battle join नहीं हो सका।");
-  battle=selected;const team=jd.team;
-  const params=new URLSearchParams({cls,subject,chapter,count:"50",mode:"exam"}),qres=await fetch("/api/guest/questions?"+params),qd=await qres.json();if(!qres.ok)throw new Error(qd.error||"Questions unavailable");
-  questions=qd.questions||[];if(!questions.length)throw new Error("इस Chapter में प्रश्न नहीं मिले।");
-  index=0;$("battlePlay").classList.remove("hidden");$("battleTeamName").textContent=team.name+" • "+battle.title;$("battleMessage").textContent="Battle joined. सही जवाब पर 10 points मिलेंगे।";render();
- }
- function render(){
-  const q=questions[index];submitted=false;$("battleQuestionCount").textContent=(index+1)+" / "+questions.length;$("battleQuestion").textContent=q.hi||q.en;$("battleFeedback").textContent="";$("battleNext").disabled=true;
-  $("battleOptions").innerHTML=q.opts.map((v,i)=>'<button class="secondary offline-option" data-answer="'+i+'">'+String.fromCharCode(65+i)+'. '+esc(v)+'</button>').join("");
- }
- $("battleJoin").onclick=async()=>{try{$("battleJoin").disabled=true;await join();}catch(e){$("battleMessage").textContent=e.message;}finally{$("battleJoin").disabled=false;}};
- $("battleOptions").onclick=async e=>{
-  const button=e.target.closest("[data-answer]");if(!button||submitted)return;submitted=true;
-  try{
-   const response=await fetch("/api/team-battles/"+battle.id+"/answer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({studentName:$("battleStudent").value.trim(),accessCode,questionId:questions[index].id,selectedOption:Number(button.dataset.answer)})});
-   const data=await response.json();if(!response.ok)throw new Error(data.error||"Answer submit failed");
-   $("battleFeedback").textContent=data.isCorrect?"✓ सही जवाब! +10 points":"गलत जवाब। अगले सवाल की कोशिश करें।";
-   [...$("battleOptions").querySelectorAll("button")].forEach(b=>b.disabled=true);$("battleNext").disabled=false;
-  }catch(error){$("battleFeedback").textContent=error.message;submitted=false;}
- };
- $("battleNext").onclick=()=>{if(index<questions.length-1){index++;render();}else{$("battlePlay").classList.add("hidden");$("battleFinal").classList.remove("hidden");$("battleFinal").textContent="आपके सवाल पूरे हुए! Teacher से Team score देखें।";}};
- if(battleId){const url=new URL(location.href);url.searchParams.set("battle",battleId);}
+  const $ = id => document.getElementById(id);
+  const state = { battle:null, questions:[], index:0, submitted:false, accessCode:"", catalog:[], className:"" };
+  const battleId = new URLSearchParams(location.search).get("battle");
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  async function api(url, options={}) {
+    const response = await fetch(url, options);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Request पूरा नहीं हो सका।");
+    return data;
+  }
+  function notice(message, kind="info") {
+    const el=$("battleNotice"); el.textContent=message; el.className="battle-notice "+kind;
+  }
+  function fillSelect(el, items, placeholder, valueOf=x=>x, labelOf=x=>x) {
+    el.innerHTML='<option value="">'+esc(placeholder)+'</option>'+items.map(item=>'<option value="'+esc(valueOf(item))+'">'+esc(labelOf(item))+'</option>').join("");
+  }
+  function getClassCatalog() { return state.catalog.find(item=>item.name===state.className); }
+  function updateSubjects() {
+    const cls=getClassCatalog(), subjects=cls?.subjects||[];
+    fillSelect($("battleSubject"),subjects,"Subject चुनें",x=>x.name,x=>x.name);
+    $("battleSubject").disabled=!subjects.length;
+    fillSelect($("battleChapter"),[],"पहले Subject चुनें");
+    $("battleChapter").disabled=true;
+    if(subjects.some(x=>x.name==="Science")) $("battleSubject").value="Science";
+    updateChapters();
+  }
+  function updateChapters() {
+    const cls=getClassCatalog(), subject=(cls?.subjects||[]).find(x=>x.name===$("battleSubject").value);
+    const chapters=subject?.chapters||[];
+    fillSelect($("battleChapter"),chapters,"Chapter चुनें",x=>x.name,x=>x.name+" ("+x.count+")");
+    $("battleChapter").disabled=!chapters.length;
+  }
+  async function loadBattles() {
+    const cls=$("battleClass").value;
+    state.className=cls;
+    fillSelect($("battleSelect"),[],"Active Battle चुनें");
+    if(!cls) return;
+    const data=await api("/api/team-battles?class="+encodeURIComponent(cls));
+    const active=(data.battles||[]).filter(x=>x.status==="active");
+    fillSelect($("battleSelect"),active,"Active Battle चुनें",x=>x.id,x=>x.title||"Team Battle");
+    if(!active.length) notice("इस Class में अभी कोई Active Battle नहीं है। Teacher से Battle Start करवाएँ।","warn");
+    else notice(active.length+" Active Battle मिला। अपना Battle चुनें।","success");
+  }
+  async function loadCatalog() {
+    const data=await api("/api/guest/catalog");
+    state.catalog=data.catalog||[];
+    if(battleId) {
+      const battles=await api("/api/team-battles");
+      const selected=(battles.battles||[]).find(x=>String(x.id)===String(battleId));
+      if(!selected) throw new Error("यह Battle नहीं मिला। Teacher से नया Join Link लें।");
+      if(selected.status!=="active") throw new Error(selected.status==="waiting"?"Teacher ने अभी Battle Start नहीं किया है।":"यह Battle अब Active नहीं है।");
+      state.className=selected.class_name;
+      $("battleClassWrap").classList.add("hidden");
+      $("battleSelectWrap").classList.add("hidden");
+      $("battleClass").value=state.className;
+      state.battle=selected;
+      notice((selected.title||"Team Battle")+" • "+state.className+" • Active","success");
+    } else {
+      fillSelect($("battleClass"),["Class 6","Class 7","Class 8","Class 9","Class 10"],"Class चुनें");
+    }
+    updateSubjects();
+  }
+  async function join() {
+    const name=$("battleStudent").value.trim();
+    state.accessCode=$("battleAccessCode").value.trim().toUpperCase();
+    if(!name) throw new Error("अपना नाम लिखें।");
+    if(!/^[A-F0-9]{16}$/.test(state.accessCode)) throw new Error("Personal Access Code में 16 अक्षर/अंक होने चाहिए।");
+    if(!state.battle) {
+      if(!$("battleClass").value) throw new Error("अपनी Class चुनें।");
+      if(!$("battleSelect").value) throw new Error("Active Battle चुनें।");
+      const list=await api("/api/team-battles?class="+encodeURIComponent($("battleClass").value));
+      state.battle=(list.battles||[]).find(x=>String(x.id)===$("battleSelect").value&&x.status==="active");
+    }
+    if(!state.battle) throw new Error("यह Battle अब Active नहीं है। Page Refresh करके दोबारा कोशिश करें।");
+    const subject=$("battleSubject").value, chapter=$("battleChapter").value;
+    if(!subject||!chapter) throw new Error("Subject और Chapter चुनें।");
+    const joined=await api("/api/team-battles/"+encodeURIComponent(state.battle.id)+"/join",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({studentName:name,accessCode:state.accessCode})
+    });
+    const params=new URLSearchParams({cls:state.className,subject,chapter,count:"20",mode:"exam"});
+    const quiz=await api("/api/guest/questions?"+params);
+    state.questions=quiz.questions||[];
+    if(!state.questions.length) throw new Error("इस Chapter में अभी प्रश्न उपलब्ध नहीं हैं। दूसरा Chapter चुनें।");
+    state.index=0;
+    $("battleJoinCard").classList.add("hidden");
+    $("battlePlay").classList.remove("hidden");
+    $("battleTeamName").textContent=joined.team.name+" • "+(state.battle.title||"Team Battle");
+    renderQuestion();
+  }
+  function renderQuestion() {
+    const q=state.questions[state.index], total=state.questions.length;
+    state.submitted=false;
+    const progress=Math.round(state.index/total*100);
+    $("battleQuestionCount").textContent="Question "+(state.index+1)+" of "+total;
+    $("battleProgressText").textContent=progress+"%";
+    $("battleProgressBar").style.width=progress+"%";
+    $("battleQuestion").textContent=q.hi||q.en||"Question";
+    $("battleFeedback").textContent="";
+    $("battleNext").disabled=true;
+    $("battleNext").innerHTML=state.index===total-1?"Finish Battle ✓":"Next Question →";
+    $("battleOptions").innerHTML=q.opts.map((option,i)=>'<button type="button" class="battle-answer" data-answer="'+i+'"><span class="battle-option-letter">'+String.fromCharCode(65+i)+'</span><span>'+esc(option)+'</span></button>').join("");
+  }
+  async function submitAnswer(button) {
+    if(state.submitted||!state.battle) return;
+    state.submitted=true;
+    const buttons=[...$("battleOptions").querySelectorAll("button")];
+    buttons.forEach(item=>item.disabled=true);
+    button.classList.add("selected");
+    try {
+      const q=state.questions[state.index];
+      const data=await api("/api/team-battles/"+encodeURIComponent(state.battle.id)+"/answer",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({studentName:$("battleStudent").value.trim(),accessCode:state.accessCode,questionId:q.id,selectedOption:Number(button.dataset.answer)})
+      });
+      $("battleFeedback").textContent=data.alreadySubmitted?"इस सवाल का जवाब पहले ही जमा हो चुका है।":data.isCorrect?"✓ सही जवाब! +"+data.points+" points":"अभी सही जवाब नहीं। अगला सवाल जारी रखें।";
+      $("battleFeedback").className="battle-feedback "+(data.isCorrect?"correct":"");
+      button.classList.add(data.isCorrect?"correct":"incorrect");
+      $("battleNext").disabled=false;
+    } catch(error) {
+      $("battleFeedback").textContent=error.message;
+      $("battleFeedback").className="battle-feedback error";
+      buttons.forEach(item=>item.disabled=false);
+      state.submitted=false;
+    }
+  }
+  $("battleJoin").addEventListener("click",async()=>{
+    const button=$("battleJoin");button.disabled=true;button.textContent="Joining…";
+    try{await join();}catch(error){notice(error.message,"error");}
+    finally{button.disabled=false;button.innerHTML='Join Battle <span>→</span>';}
+  });
+  $("battleClass").addEventListener("change",async()=>{
+    state.battle=null;state.className=$("battleClass").value;updateSubjects();
+    try{await loadBattles();}catch(error){notice(error.message,"error");}
+  });
+  $("battleSubject").addEventListener("change",updateChapters);
+  $("battleOptions").addEventListener("click",event=>{
+    const button=event.target.closest("[data-answer]");
+    if(button) submitAnswer(button);
+  });
+  $("battleNext").addEventListener("click",()=>{
+    if(state.index<state.questions.length-1){state.index++;renderQuestion();return;}
+    $("battlePlay").classList.add("hidden");$("battleFinal").classList.remove("hidden");
+    $("battleProgressBar").style.width="100%";
+  });
+  loadCatalog().catch(error=>notice(error.message,"error"));
 })();
