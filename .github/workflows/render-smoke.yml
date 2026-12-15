@@ -48,7 +48,7 @@ jobs:
           const socketHandshake = await socketResponse.text();
           if (!socketHandshake.startsWith("0{")) throw new Error("Socket.IO handshake failed");
           console.log("Socket.IO handshake OK.");
-          
+
           for (const page of ["/", "/quiz.html", "/offline.html", "/battle.html"]) {
             await get(page);
             console.log("Page OK:", page);
@@ -70,7 +70,7 @@ jobs:
           const offline = await (await get("/offline.html")).text();
           if (!offline.includes("सुरक्षित परीक्षा नहीं") || !offline.includes("आधिकारिक परीक्षा")) throw new Error("Offline Practice safety notice is missing");
           const sw = await (await get("/sw.js")).text();
-          if (!sw.includes("smart-classroom-shell-v2")) throw new Error("Updated offline service-worker cache is not live");
-          console.log("Offline Practice warning and updated cache OK.");
+          if (!sw.includes("smart-classroom-shell-v3")) throw new Error("Updated offline service-worker cache v3 is not live");
+          console.log("Offline Practice warning and cache v3 OK.");
           console.log("Render smoke test passed. Telegram bot token is configured; webhook delivery still needs an actual Telegram message test.");
           NODE
