@@ -1,0 +1,10 @@
+{
+  "name": "Smart Classroom",
+  "short_name": "Smart Class",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#173b79",
+  "description": "Smart Classroom offline practice and learning"
+}

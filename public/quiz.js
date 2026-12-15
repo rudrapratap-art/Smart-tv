@@ -208,6 +208,7 @@
       const profile = (()=>{try{return JSON.parse(localStorage.getItem("sc_guest_profile")||"{}")}catch{return {}}})();
       const data = await api("/api/guest/submit", {method:"POST",body:JSON.stringify({attemptId:state.attemptId,answers,studentName:profile.name||"Student",mode:state.mode})});
       state.lastResult = data.result;
+      state.lastRewards = { pointsAwarded: data.pointsAwarded || 0, earnedBadges: data.earnedBadges || [] };
       saveHistory({
         name:profile.name||"Student",cls:state.filters.cls,subject:state.filters.subject,chapter:state.filters.chapter,
         mode:state.mode,total:data.result.total,correct:data.result.correct,percentage:data.result.percentage,date:new Date().toISOString()
@@ -228,6 +229,9 @@
     $("scorePercent").textContent = result.percentage+"%";
     $("resultTotal").textContent = result.total; $("resultCorrect").textContent = result.correct;
     $("resultWrong").textContent = result.wrong; $("resultSkipped").textContent = result.skipped;
+    const rewards=state.lastRewards||{pointsAwarded:0,earnedBadges:[]};
+    const rewardBox=$("rewardSummary");
+    if(rewardBox) rewardBox.innerHTML='<b>⭐ +'+Number(rewards.pointsAwarded||0)+' Points</b>'+(rewards.earnedBadges?.length?'<div>'+rewards.earnedBadges.map(badge=>'<span class="badge-chip">🏅 '+escapeHtml(badge.name)+'</span>').join(" ")+'</div>':'<small>अभ्यास जारी रखें और नए Badges कमाएँ।</small>');
     $("reviewList").innerHTML = result.review.map((item,index) => {
       const status = item.isCorrect ? "सही जवाब" : item.selectedOption === null ? "छोड़ा गया" : "गलत जवाब";
       return '<article class="review-item '+(item.isCorrect?"good":"bad")+'"><h4>'+(index+1)+'. '+escapeHtml(item.questionHi||item.questionEn)+'</h4>'+(item.questionHi&&item.questionEn?'<p>'+escapeHtml(item.questionEn)+'</p>':'')+'<p class="review-status">'+status+'</p><p>आपका जवाब: '+(item.selectedOption===null?"नहीं दिया":letters[item.selectedOption]+". "+escapeHtml(item.opts[item.selectedOption]))+'</p><p>सही जवाब: <b>'+letters[item.answer]+". "+escapeHtml(item.opts[item.answer])+'</b></p>'+(item.explain?'<p>Explanation: '+escapeHtml(item.explain)+'</p>':'')+'</article>';
@@ -246,11 +250,18 @@
     const name = $("studentName").value.trim().slice(0,60);
     const cls = $("classSelect").value;
     if (!name || !cls) { toast("पहले विद्यार्थी का नाम और कक्षा भरें।"); return; }
+    const adminKey = localStorage.getItem("sc_admin_key") || "";
+    if (!adminKey) {
+      revisionPlanCache = [];
+      $("revisionPlan").innerHTML = '<p class="empty-state">Student performance report देखने के लिए Teacher को Admin Key से access देना होगा।</p>';
+      $("smartPracticeBtn").classList.add("hidden");
+      return;
+    }
     $("revisionPlan").innerHTML = '<p class="learning-loading">आपका performance देखा जा रहा है…</p>';
     $("loadRevisionBtn").disabled = true;
     try {
       const query = new URLSearchParams({studentName:name,cls});
-      const data = await api("/api/learning/revision?"+query.toString());
+      const data = await api("/api/learning/revision?"+query.toString(), {headers:{"X-Admin-Key":adminKey}});
       revisionPlanCache = data.weakChapters || [];
       const rows = data.chapters || [];
       $("revisionPlan").innerHTML = rows.length
