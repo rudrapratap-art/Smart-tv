@@ -22,6 +22,6 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Syntax checks
-        run: node --check server.js && node --check lib/gemini.js && node --check lib/supabase.js && node --check lib/gamification.js && node --check public/app.js && node --check public/advanced-classroom.js && node --check public/offline.js && node --check public/battle.js && node --check public/tv.js
+        run: find . -path './node_modules' -prune -o -name '*.js' -type f -print0 | xargs -0 -n1 node --check
       - name: Run regression tests
         run: npm test
