@@ -630,6 +630,30 @@ function renderBattleCodes(codes){
  root.innerHTML="<h4>विद्यार्थियों के Personal Access Codes — अभी सुरक्षित कर लें</h4><p class='muted'>ये codes केवल Battle बनाते समय एक बार दिखते हैं। हर विद्यार्थी को उसका code अलग से दें।</p><div class='table-wrap'><table><thead><tr><th>Student</th><th>Team</th><th>Access Code</th></tr></thead><tbody>"+codes.map(row=>"<tr><td>"+classroomEscape(row.student_name)+"</td><td>"+classroomEscape(row.team_name)+"</td><td><code>"+classroomEscape(row.access_code)+"</code> <button type='button' class='secondary copy-battle-code' data-code='"+classroomEscape(row.access_code)+"'>Copy</button></td></tr>").join("")+"</tbody></table></div>";
  root.querySelectorAll(".copy-battle-code").forEach(button=>button.addEventListener("click",()=>{if(navigator.clipboard?.writeText){navigator.clipboard.writeText(button.dataset.code).then(()=>toast("Access code copied")).catch(()=>toast("Copy failed"));}else toast("Code manually copy करें");}));
 }
+let battleCatalog=[];
+function fillBattleSelect(el,items,placeholder,valueOf=x=>x,labelOf=x=>x){
+ if(!el)return;
+ el.innerHTML='<option value="">'+classroomEscape(placeholder)+'</option>'+items.map(item=>'<option value="'+classroomEscape(valueOf(item))+'">'+classroomEscape(labelOf(item))+'</option>').join("");
+}
+async function loadBattleCatalog(){
+ const subject=$("battleSubject"),chapter=$("battleChapter");if(!subject||!chapter)return;
+ try{
+  const data=await classroomApi("/api/guest/catalog",{headers:{}});
+  battleCatalog=data.catalog||[];
+  updateBattleRoomSubjects();
+ }catch(error){fillBattleSelect(subject,[],"Subject load नहीं हुआ");}
+}
+function updateBattleRoomSubjects(){
+ const cls=$("battleClass")?.value||"",row=battleCatalog.find(x=>x.name===cls),subjects=row?.subjects||[];
+ fillBattleSelect($("battleSubject"),subjects,"Subject चुनें",x=>x.name,x=>x.name);
+ updateBattleRoomChapters();
+}
+function updateBattleRoomChapters(){
+ const cls=$("battleClass")?.value||"",subject=$("battleSubject")?.value||"";
+ const row=battleCatalog.find(x=>x.name===cls),item=(row?.subjects||[]).find(x=>x.name===subject),chapters=item?.chapters||[];
+ fillBattleSelect($("battleChapter"),chapters,"Chapter चुनें",x=>x.name,x=>x.name+" ("+x.count+")");
+ if($("battleChapter"))$("battleChapter").disabled=!chapters.length;
+}
 async function loadTeamBattleList(){
  const root=$("teamBattleList");if(!root)return;
  try{
@@ -638,19 +662,19 @@ async function loadTeamBattleList(){
   const rows=data.battles||[];
   const html=rows.length?rows.map(b=>{
    const id=classroomEscape(b.id),status=classroomEscape(b.status),title=classroomEscape(b.title);
-   const controls=b.status==="waiting"?"<button type='button' class='primary battle-activate' data-id='"+id+"'>▶ Start Battle</button>":b.status==="active"?"<button type='button' class='secondary battle-finish' data-id='"+id+"'>Finish Battle</button>":"";
-   return "<article class='control-card' style='margin-top:12px'><b>"+title+"</b><p class='muted'>"+classroomEscape(b.class_name)+" • Status: "+status+"</p><p>"+(b.teams||[]).map(t=>classroomEscape(t.name)+" ("+Number(t.memberCount||0)+" students)").join(" vs ")+"</p>"+controls+" <a class='secondary' href='/battle.html?battle="+encodeURIComponent(b.id)+"' target='_blank' rel='noopener'>Student Join Page</a> <button type='button' class='secondary battle-score' data-id='"+id+"'>View Score</button></article>";
-  }).join(""):"<p class='muted'>इस Class में अभी कोई Team Battle नहीं है।</p>";
+   const controls=b.status==="waiting"?"<button type='button' class='primary battle-activate' data-id='"+id+"'>▶ Start Room</button>":b.status==="active"?"<button type='button' class='secondary battle-finish' data-id='"+id+"'>Finish Room</button>":"";
+   return "<article class='control-card room-list-card' style='margin-top:12px'><div><b>"+title+"</b><span class='room-status "+status+"'>"+status.toUpperCase()+"</span></div><p class='muted'>"+classroomEscape(b.class_name)+" • "+classroomEscape(b.subject||"")+" • "+classroomEscape(b.chapter||"")+"</p><p>"+(b.teams||[]).map(t=>classroomEscape(t.name)).join(" vs ")+"</p>"+controls+" <a class='secondary' href='/battle.html' target='_blank' rel='noopener'>Student Room Page ↗</a> <button type='button' class='secondary battle-score' data-id='"+id+"'>View Score</button></article>";
+  }).join(""):"<p class='muted'>इस Class में अभी कोई Quiz Room नहीं है।</p>";
   let cards=root.querySelector(".team-battle-cards");if(!cards){cards=document.createElement("div");cards.className="team-battle-cards";root.appendChild(cards);}cards.innerHTML=html;
   root.querySelectorAll(".battle-activate").forEach(button=>button.addEventListener("click",()=>setTeamBattleStatus(button.dataset.id,"active")));
   root.querySelectorAll(".battle-finish").forEach(button=>button.addEventListener("click",()=>setTeamBattleStatus(button.dataset.id,"finished")));
   root.querySelectorAll(".battle-score").forEach(button=>button.addEventListener("click",()=>showTeamBattleScore(button.dataset.id)));
- }catch(error){root.innerHTML="<p class='muted'>Battle list load नहीं हुई: "+classroomEscape(error.message)+"</p>";}
+ }catch(error){root.innerHTML="<p class='muted'>Room list load नहीं हुई: "+classroomEscape(error.message)+"</p>";}
 }
 async function setTeamBattleStatus(id,status){
  const label=status==="active"?"Start":"Finish";
- if(status==="active"&&!confirm("इस Battle को शुरू करें? अब विद्यार्थी अपने Access Code से Join कर पाएँगे।"))return;
- try{await classroomApi("/api/team-battles/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status})});toast("Team Battle "+(status==="active"?"started":"finished"));await loadTeamBattleList();}
+ if(status==="active"&&!confirm("इस Quiz Room को शुरू करें? अब विद्यार्थी Class और Room Password से Join कर सकेंगे।"))return;
+ try{await classroomApi("/api/team-battles/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status})});toast("Quiz Room "+(status==="active"?"started":"finished"));await loadTeamBattleList();}
  catch(error){toast(label+" failed: "+error.message);}
 }
 async function showTeamBattleScore(id){
@@ -662,25 +686,30 @@ async function showTeamBattleScore(id){
 }
 if($("createTeamBattle"))$("createTeamBattle").addEventListener("click",async()=>{
  const button=$("createTeamBattle"),status=$("battleStatus");
- const teams=[
-  {name:$("teamAName")?.value.trim()||"Team A",members:parseBattleMembers($("teamAMembers")?.value)},
-  {name:$("teamBName")?.value.trim()||"Team B",members:parseBattleMembers($("teamBMembers")?.value)}
- ];
- const payload={title:$("battleTitle")?.value.trim()||"Class Team Battle",class_name:$("battleClass")?.value||"",teams};
- if(teams.some(team=>!team.members.length)){if(status)status.textContent="दोनों Teams में कम-से-कम एक विद्यार्थी का नाम लिखें।";return;}
- if(button){button.disabled=true;button.textContent="Creating…";}
- if(status)status.textContent="Battle और personal access codes बनाए जा रहे हैं…";
+ const password=$("battleRoomPassword")?.value||"";
+ const payload={
+  room_mode:true,room_password:password,
+  title:$("battleTitle")?.value.trim()||"Quiz Room",
+  class_name:$("battleClass")?.value||"",
+  subject:$("battleSubject")?.value||"",chapter:$("battleChapter")?.value||"",
+  teams:[{name:$("teamAName")?.value.trim()||"Team A",members:[]},{name:$("teamBName")?.value.trim()||"Team B",members:[]}]
+ };
+ if(password.trim().length<4){if(status)status.textContent="Room Password कम-से-कम 4 characters का रखें।";return;}
+ if(!payload.subject||!payload.chapter){if(status)status.textContent="पहले Subject और Chapter चुनें।";return;}
+ if(button){button.disabled=true;button.textContent="Creating Room…";}
+ if(status)status.textContent="Quiz Room बनाया जा रहा है…";
  try{
   const data=await classroomApi("/api/team-battles",{method:"POST",body:JSON.stringify(payload)});
   currentTeacherBattleId=data.battle?.id||"";
-  createdBattleCodes=data.memberCodes||[];
-  if(status)status.textContent="✓ Battle बन गया है और अभी Waiting में है। पहले codes विद्यार्थियों को दें, फिर Start Battle दबाएँ।";
-  renderBattleCodes(createdBattleCodes);
-  toast("Team Battle created");
+  if(status)status.innerHTML="✓ Room बन गया! <b>"+classroomEscape(payload.class_name)+" / "+classroomEscape(payload.subject)+" / "+classroomEscape(payload.chapter)+"</b><br>Room Password: <b>"+classroomEscape(password)+"</b><br>अब नीचे Start Room दबाएँ। Students को यह Password और <a href='/battle.html' target='_blank' rel='noopener'>Join Page</a> दें।";
+  toast("Quiz Room created");
   await loadTeamBattleList();
- }catch(error){if(status)status.textContent="Create failed: "+error.message;toast("Team Battle: "+error.message);}
- finally{if(button){button.disabled=false;button.textContent="Create Battle";}}
+ }catch(error){if(status)status.textContent="Create failed: "+error.message;toast("Quiz Room: "+error.message);}
+ finally{if(button){button.disabled=false;button.textContent="＋ Create Quiz Room";}}
 });
+if($("battleClass"))$("battleClass").addEventListener("change",()=>{updateBattleRoomSubjects();loadTeamBattleList();});
+if($("battleSubject"))$("battleSubject").addEventListener("change",updateBattleRoomChapters);
+loadBattleCatalog();
 if($("refreshLeaderboard"))$("refreshLeaderboard").addEventListener("click",async()=>{
  const root=$("leaderboardList");if(root)root.textContent="Leaderboard loading…";
  try{
