@@ -90,5 +90,10 @@ The existing V3 question bank is stored in each browser's localStorage. This int
 - Offline Practice downloads up to 50 questions per Class/Subject/Chapter to that browser's local storage. Open `/offline.html` after the pack is downloaded. Each phone/TV must download its own pack; offline results are stored locally and are not synced until a future online-sync enhancement.
 - Offline answer keys are stored on the same device because local grading must work without a server connection. Do not use offline packs on a shared/public device.
 
+
+## Guest Mode data integrity note
+- Guest Practice is intentionally login-free. Student display names are not verified identities, so leaderboard names can be reused or impersonated by another visitor. Quiz scoring is checked server-side, but use the Teacher-managed roster and Attendance records for official class records.
+- Team Battle access codes are private per-student credentials. Share each code only with its assigned student; regenerate a Battle if a code is exposed.
+
 ## Phase 4–5 database
 Run `supabase/gamification_advanced.sql` in Supabase SQL Editor. It creates the points, badges, Team Battle, and answer tables with RLS enabled and service-role-only privileges. It also extends the existing two-month retention function; the existing daily cleanup schedule is retained.
