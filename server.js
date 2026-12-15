@@ -379,7 +379,7 @@ app.get("/api/team-battles", guestReadLimit, async (req,res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({error:"Database is not configured"});
     const className=String(req.query.class||"").trim().slice(0,40);
-    res.set("Cache-Control","no-store"); res.json({battles:(await db.listTeamBattles(className)).map(({teams,...battle})=>({...battle,teams:(teams||[]).map(team=>({name:team.name,memberCount:(team.members||[]).length}))}))});
+    res.set("Cache-Control","no-store"); res.json({battles:(await db.listTeamBattles(className)).map(({teams,...battle})=>({...battle,room_mode:Boolean(battle.room_mode),subject:teams?.[0]?.room_subject||"",chapter:teams?.[0]?.room_chapter||"",teams:(teams||[]).map(team=>({name:team.name,memberCount:(team.members||[]).length}))}))});
   } catch(error) { res.status(500).json({error:"Battles load नहीं हो सके।"}); }
 });
 app.patch("/api/team-battles/:id", requireAdmin, async (req,res) => {
@@ -433,7 +433,7 @@ app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
     const battle=await db.getTeamBattle(String(req.params.id).slice(0,50));
     if (!battle || battle.status!=="active") return res.status(409).json({error:"यह Team Battle active नहीं है।"});
     const studentName=String(req.body?.studentName||"").trim().slice(0,60);
-    const accessCode=String(req.body?.roomPassword||req.body?.accessCode||"").trim().toUpperCase();
+    const accessCode=String(req.body?.roomPassword!==undefined?req.body.roomPassword:req.body?.accessCode||"").trim();
     const questionId=String(req.body?.questionId||"").slice(0,100);
     const attempt=guestQuiz.getAttempt(String(req.body?.attemptId||""));
     const rawSelected=req.body?.selectedOption;
