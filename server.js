@@ -14,7 +14,16 @@ const teacherDashboard = require("./lib/teacher-dashboard");
 const gamification = require("./lib/gamification");
 
 const app = express();
+app.disable("x-powered-by");
 app.set("trust proxy", 1);
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
+  if (req.secure) res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  next();
+});
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: false } });
 app.use(express.json({ limit: "10mb" }));
@@ -223,8 +232,9 @@ app.post("/api/guest/submit", guestSubmitLimit, async (req, res) => {
     }
     const studentName = String(input.studentName || "").trim().slice(0, 60);
     if (!studentName) return res.status(400).json({ error: "विद्यार्थी का नाम जरूरी है।" });
+    const activeAttempt = guestQuiz.getAttempt(attemptId);
     const result = guestQuiz.gradeAttempt(attemptId, input.answers);
-    const mode = input.mode === "exam" ? "exam" : "practice";
+    const mode = activeAttempt?.mode || "practice";
     const first = result.review[0] || {};
     const attempt = {
       attempt_id: attemptId,
@@ -393,7 +403,9 @@ app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
     const studentName=String(req.body?.studentName||"").trim().slice(0,60);
     const accessCode=String(req.body?.accessCode||"").trim().toUpperCase();
     const questionId=String(req.body?.questionId||"").slice(0,100);
-    const selected=Number(req.body?.selectedOption);
+    const rawSelected=req.body?.selectedOption;
+    const selected=typeof rawSelected==="number" ? rawSelected
+      : typeof rawSelected==="string" && /^[0-3]$/.test(rawSelected) ? Number(rawSelected) : NaN;
     if (!studentName || !/^[A-F0-9]{16}$/.test(accessCode) || !questionId || !Number.isInteger(selected) || selected<0 || selected>3) return res.status(400).json({error:"Student, access code, question और answer जरूरी हैं।"});
     const member=await db.getTeamBattleMemberCode(battle.id,studentName);
     const submittedHash=crypto.createHash("sha256").update(accessCode).digest("hex");
