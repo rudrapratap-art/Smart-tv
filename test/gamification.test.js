@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { calculateQuizPoints, normalizeBattleInput, calculateBattleScore, getEarnedBadges } = require("../lib/gamification");
+const { calculateQuizPoints, normalizeBattleInput, isQuestionInBattleClass, calculateBattleScore, getEarnedBadges } = require("../lib/gamification");
 
 test("points reward correct answers and perfect score bonus", () => {
   assert.equal(calculateQuizPoints({correct: 8,total: 10,percentage: 80}),85);
@@ -23,4 +23,13 @@ test("a student cannot be assigned to two teams in the same battle", () => {
   assert.throws(()=>normalizeBattleInput({class_name:"Class 10",teams:[
     {name:"A",members:["Ravi"]},{name:"B",members:["ravi"]}
   ]}),/केवल एक Team/);
+});
+
+test("Team Battle rejects questions outside the battle class", () => {
+  const battle = { class_name: "Class 10" };
+  assert.equal(isQuestionInBattleClass(battle, { cls: "Class 10" }), true);
+  assert.equal(isQuestionInBattleClass(battle, { cls: "class 10" }), true);
+  assert.equal(isQuestionInBattleClass(battle, { cls: "Class 9" }), false);
+  assert.equal(isQuestionInBattleClass(battle, { cls: "" }), false);
+  assert.equal(isQuestionInBattleClass({}, { cls: "Class 10" }), false);
 });
