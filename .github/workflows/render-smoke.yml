@@ -44,6 +44,11 @@ jobs:
           if (!health.telegramWebhookConfigured) throw new Error("Telegram webhook registration was not verified by Telegram API");
           console.log("Health OK; Supabase and Telegram environment variables are configured.");
 
+          const socketResponse = await get("/socket.io/?EIO=4&transport=polling&t=smoke");
+          const socketHandshake = await socketResponse.text();
+          if (!socketHandshake.startsWith("0{")) throw new Error("Socket.IO handshake failed");
+          console.log("Socket.IO handshake OK.");
+          
           for (const page of ["/", "/quiz.html", "/offline.html", "/battle.html"]) {
             await get(page);
             console.log("Page OK:", page);
