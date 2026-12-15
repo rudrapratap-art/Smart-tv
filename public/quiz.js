@@ -250,11 +250,18 @@
     const name = $("studentName").value.trim().slice(0,60);
     const cls = $("classSelect").value;
     if (!name || !cls) { toast("पहले विद्यार्थी का नाम और कक्षा भरें।"); return; }
+    const adminKey = localStorage.getItem("sc_admin_key") || "";
+    if (!adminKey) {
+      revisionPlanCache = [];
+      $("revisionPlan").innerHTML = '<p class="empty-state">Student performance report देखने के लिए Teacher को Admin Key से access देना होगा।</p>';
+      $("smartPracticeBtn").classList.add("hidden");
+      return;
+    }
     $("revisionPlan").innerHTML = '<p class="learning-loading">आपका performance देखा जा रहा है…</p>';
     $("loadRevisionBtn").disabled = true;
     try {
       const query = new URLSearchParams({studentName:name,cls});
-      const data = await api("/api/learning/revision?"+query.toString());
+      const data = await api("/api/learning/revision?"+query.toString(), {headers:{"X-Admin-Key":adminKey}});
       revisionPlanCache = data.weakChapters || [];
       const rows = data.chapters || [];
       $("revisionPlan").innerHTML = rows.length
