@@ -1,4 +1,4 @@
-const CACHE = "smart-classroom-shell-v1";
+const CACHE = "smart-classroom-shell-v2";
 const SHELL = ["/", "/index.html", "/quiz.html", "/style.css", "/app.js", "/quiz.js", "/quiz.css", "/manifest.webmanifest", "/advanced-classroom.js", "/offline.html", "/offline.js", "/battle.html", "/battle.js"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
