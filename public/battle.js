@@ -12,7 +12,7 @@
   const jres=await fetch("/api/team-battles/"+selected.id+"/join",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({studentName:name,accessCode})}),jd=await jres.json();
   if(!jres.ok)throw new Error(jd.error||"Battle join नहीं हो सका।");
   battle=selected;const team=jd.team;
-  const params=new URLSearchParams({cls,subject,chapter,count:"50",mode:"practice"}),qres=await fetch("/api/guest/questions?"+params),qd=await qres.json();if(!qres.ok)throw new Error(qd.error||"Questions unavailable");
+  const params=new URLSearchParams({cls,subject,chapter,count:"50",mode:"exam"}),qres=await fetch("/api/guest/questions?"+params),qd=await qres.json();if(!qres.ok)throw new Error(qd.error||"Questions unavailable");
   questions=qd.questions||[];if(!questions.length)throw new Error("इस Chapter में प्रश्न नहीं मिले।");
   index=0;$("battlePlay").classList.remove("hidden");$("battleTeamName").textContent=team.name+" • "+battle.title;$("battleMessage").textContent="Battle joined. सही जवाब पर 10 points मिलेंगे।";render();
  }
