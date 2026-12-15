@@ -64,7 +64,8 @@ app.get("/health", (req, res) => res.json({
   ok: true,
   app: "Smart Classroom",
   databaseConfigured: db.isConfigured(),
-  telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN)
+  telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN),
+  telegramWebhookConfigured: bot.isWebhookConfigured()
 }));
 
 // Public Guest Self-Practice API. Answers are never included in question-list responses.
