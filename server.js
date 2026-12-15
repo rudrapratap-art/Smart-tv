@@ -347,7 +347,8 @@ app.post("/api/team-battles", requireAdmin, async (req,res) => {
       input.password_hash=crypto.createHash("sha256").update(password).digest("hex");
     }
     const battle=gamification.normalizeBattleInput(input);
-    const saved=await db.createTeamBattle({...battle,status:"waiting"});
+    const {room_mode,...battleRecord}=battle;
+    const saved=await db.createTeamBattle({...battleRecord,status:"waiting"});
     if (!saved?.id) throw new Error("Battle save नहीं हो सका।");
     if (battle.room_mode) {
       return res.status(201).json({ok:true,battle:{id:saved.id,title:saved.title,class_name:saved.class_name,status:saved.status,subject:battle.teams[0].room_subject,chapter:battle.teams[0].room_chapter}});
@@ -379,7 +380,7 @@ app.get("/api/team-battles", guestReadLimit, async (req,res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({error:"Database is not configured"});
     const className=String(req.query.class||"").trim().slice(0,40);
-    res.set("Cache-Control","no-store"); res.json({battles:(await db.listTeamBattles(className)).map(({teams,...battle})=>({...battle,room_mode:Boolean(battle.room_mode),subject:teams?.[0]?.room_subject||"",chapter:teams?.[0]?.room_chapter||"",teams:(teams||[]).map(team=>({name:team.name,memberCount:(team.members||[]).length}))}))});
+    res.set("Cache-Control","no-store"); res.json({battles:(await db.listTeamBattles(className)).map(({teams,...battle})=>({...battle,room_mode:Boolean(teams?.[0]?.room_password_hash),subject:teams?.[0]?.room_subject||"",chapter:teams?.[0]?.room_chapter||"",teams:(teams||[]).map(team=>({name:team.name,memberCount:(team.members||[]).length}))}))});
   } catch(error) { res.status(500).json({error:"Battles load नहीं हो सके।"}); }
 });
 app.patch("/api/team-battles/:id", requireAdmin, async (req,res) => {
@@ -399,7 +400,7 @@ app.post("/api/team-battles/join-room", guestCheckLimit, async (req,res) => {
     if(!studentName || !className || password.length<4 || password.length>40) return res.status(400).json({error:"Student name, Class और room password जरूरी हैं।"});
     const passwordHash=crypto.createHash("sha256").update(password).digest("hex");
     const rooms=await db.listTeamBattles(className);
-    const battle=(rooms||[]).find(item=>item.status==="active" && item.room_mode===true &&
+    const battle=(rooms||[]).find(item=>item.status==="active" &&
       item.teams?.[0]?.room_password_hash && safeEqual(item.teams[0].room_password_hash,passwordHash));
     if(!battle) return res.status(403).json({error:"Room नहीं मिला। Class और password जाँचें या Teacher से room Start करवाएँ।"});
     const existing=await db.getTeamBattleMemberCode(battle.id,studentName);
