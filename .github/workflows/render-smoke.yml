@@ -41,6 +41,7 @@ jobs:
           if (!health?.ok) throw lastError || new Error("Render health check failed");
           if (!health.databaseConfigured) throw new Error("Render does not have Supabase configured");
           if (!health.telegramConfigured) throw new Error("Render does not have Telegram bot token configured");
+          if (!health.telegramWebhookConfigured) throw new Error("Telegram webhook registration was not verified by Telegram API");
           console.log("Health OK; Supabase and Telegram environment variables are configured.");
 
           for (const page of ["/", "/quiz.html", "/offline.html", "/battle.html"]) {
