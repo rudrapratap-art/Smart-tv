@@ -369,7 +369,7 @@ app.post("/api/team-battles/:id/join", guestCheckLimit, async (req,res) => {
     if(!battle || battle.status!=="active") return res.status(409).json({error:"यह Team Battle active नहीं है।"});
     const studentName=String(req.body?.studentName||"").trim().slice(0,60);
     const accessCode=String(req.body?.accessCode||"").trim().toUpperCase();
-    if(!studentName || !/^[A-F0-9]{16}$/g.test(accessCode)) return res.status(400).json({error:"Student name और 16-character access code जरूरी है।"});
+    if(!studentName || !/^[A-F0-9]{16}$/.test(accessCode)) return res.status(400).json({error:"Student name और 16-character access code जरूरी है।"});
     const member=await db.getTeamBattleMemberCode(battle.id,studentName);
     const submittedHash=crypto.createHash("sha256").update(accessCode).digest("hex");
     if(!member || !safeEqual(member.code_hash,submittedHash)) return res.status(403).json({error:"Student name या access code गलत है।"});
