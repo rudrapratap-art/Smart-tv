@@ -440,11 +440,14 @@ app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
     const rawSelected=req.body?.selectedOption;
     const selected=typeof rawSelected==="number" ? rawSelected
       : typeof rawSelected==="string" && /^[0-3]$/.test(rawSelected) ? Number(rawSelected) : NaN;
-    if (!studentName || !/^[A-F0-9]{16}$/.test(accessCode) || !questionId || !Number.isInteger(selected) || selected<0 || selected>3) return res.status(400).json({error:"Student, access code, question और answer जरूरी हैं।"});
+    const roomMode=Boolean(battle.teams?.[0]?.room_password_hash);
+    if (!studentName || (roomMode ? accessCode.length<4 || accessCode.length>40 : !/^[A-F0-9]{16}$/.test(accessCode)) || !questionId || !Number.isInteger(selected) || selected<0 || selected>3) return res.status(400).json({error:"Student, room password/access code, question और answer जरूरी हैं।"});
     const member=await db.getTeamBattleMemberCode(battle.id,studentName);
     const submittedHash=crypto.createHash("sha256").update(accessCode).digest("hex");
     if(!member || !safeEqual(member.code_hash,submittedHash)) return res.status(403).json({error:"Student name या access code गलत है।"});
+    const roomSettings=battle.teams?.[0]||{};
     if (!attempt || attempt.mode !== "exam" || attempt.filters.cls !== battle.class_name ||
+        (roomMode && (attempt.filters.subject!==roomSettings.room_subject || attempt.filters.chapter!==roomSettings.room_chapter)) ||
         !attempt.questions.some(item=>String(item.id)===questionId)) {
       return res.status(403).json({error:"यह सवाल आपके موجودہ Battle quiz کا حصہ نہیں ہے۔"});
     }
