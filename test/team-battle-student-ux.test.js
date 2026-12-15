@@ -37,4 +37,7 @@ test("Teacher can create rooms without pre-registering individual students",()=>
  assert.ok(app.includes("room_password:password"));
  assert.ok(!dashboard.includes("teamAMembers"));
  assert.ok(!dashboard.includes("teamBMembers"));
+ assert.ok(!dashboard.includes("teamAName"));
+ assert.ok(!dashboard.includes("teamBName"));
+ assert.ok(app.includes('teams:[{name:"Team A",members:[]},{name:"Team B",members:[]}]'));
 });
