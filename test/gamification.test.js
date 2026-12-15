@@ -18,3 +18,9 @@ test("badges are awarded at defined milestones", () => {
   assert.deepEqual(getEarnedBadges({attempts:1,correct:0,streak:0,percentage:0}).map(x=>x.code),["first_quiz"]);
   assert.ok(getEarnedBadges({attempts:10,correct:100,streak:7,percentage:100}).length >= 4);
 });
+
+test("a student cannot be assigned to two teams in the same battle", () => {
+  assert.throws(()=>normalizeBattleInput({class_name:"Class 10",teams:[
+    {name:"A",members:["Ravi"]},{name:"B",members:["ravi"]}
+  ]}),/केवल एक Team/);
+});
