@@ -82,6 +82,7 @@
     const params=new URLSearchParams({cls:state.className,subject,chapter,count:"20",mode:"exam"});
     const quiz=await api("/api/guest/questions?"+params);
     state.questions=quiz.questions||[];
+    state.attemptId=quiz.attemptId;
     if(!state.questions.length) throw new Error("इस Chapter में अभी प्रश्न उपलब्ध नहीं हैं। दूसरा Chapter चुनें।");
     state.index=0;
     $("battleJoinCard").classList.add("hidden");
@@ -112,7 +113,7 @@
       const q=state.questions[state.index];
       const data=await api("/api/team-battles/"+encodeURIComponent(state.battle.id)+"/answer",{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({studentName:$("battleStudent").value.trim(),accessCode:state.accessCode,questionId:q.id,selectedOption:Number(button.dataset.answer)})
+        body:JSON.stringify({studentName:$("battleStudent").value.trim(),accessCode:state.accessCode,questionId:q.id,attemptId:state.attemptId,selectedOption:Number(button.dataset.answer)})
       });
       $("battleFeedback").textContent=data.alreadySubmitted?"इस सवाल का जवाब पहले ही जमा हो चुका है।":data.isCorrect?"✓ सही जवाब! +"+data.points+" points":"अभी सही जवाब नहीं। अगला सवाल जारी रखें।";
       $("battleFeedback").className="battle-feedback "+(data.isCorrect?"correct":"");
