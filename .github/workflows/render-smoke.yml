@@ -1,0 +1,70 @@
+name: Render production smoke test
+
+on:
+  push:
+    branches:
+      - fix/telegram-quiz-intent-routing
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Wait for Render and verify live integrations
+        env:
+          BASE_URL: https://smart-tv-117l.onrender.com
+        run: |
+          node <<'NODE'
+          const base = process.env.BASE_URL.replace(/\/$/, "");
+          const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+          async function get(path) {
+            const response = await fetch(base + path, { headers: { "Cache-Control": "no-cache" } });
+            if (!response.ok) throw new Error(path + " returned HTTP " + response.status);
+            return response;
+          }
+          let health;
+          let lastError;
+          for (let attempt = 1; attempt <= 18; attempt++) {
+            try {
+              health = await (await get("/health")).json();
+              if (health.ok) break;
+            } catch (error) { lastError = error; }
+            await sleep(10000);
+          }
+          if (!health?.ok) throw lastError || new Error("Render health check failed");
+          if (!health.databaseConfigured) throw new Error("Render does not have Supabase configured");
+          if (!health.telegramConfigured) throw new Error("Render does not have Telegram bot token configured");
+          console.log("Health OK; Supabase and Telegram environment variables are configured.");
+
+          for (const page of ["/", "/quiz.html", "/offline.html", "/battle.html"]) {
+            await get(page);
+            console.log("Page OK:", page);
+          }
+
+          const catalog = await (await get("/api/guest/catalog")).json();
+          const cls = catalog.catalog?.find(item => item.subjects?.some(subject => subject.chapters?.length));
+          const subject = cls?.subjects?.find(item => item.chapters?.length);
+          const chapter = subject?.chapters?.find(item => item.count > 0);
+          if (!cls || !subject || !chapter) throw new Error("Supabase-backed Question Bank catalog is empty");
+          console.log("Supabase Question Bank OK:", cls.name, subject.name, chapter.name, chapter.count);
+
+          const params = new URLSearchParams({ cls: cls.name, subject: subject.name, chapter: chapter.name, count: "1", mode: "exam" });
+          const questionData = await (await get("/api/guest/questions?" + params)).json();
+          if (!questionData.attemptId || questionData.questions?.length !== 1) throw new Error("Exam question endpoint did not return one question");
+          if ("answer" in questionData.questions[0] || "explain" in questionData.questions[0]) throw new Error("Public exam question leaked answer data");
+          console.log("Exam question endpoint OK; answer key was not exposed.");
+
+          const offline = await (await get("/offline.html")).text();
+          if (!offline.includes("सुरक्षित परीक्षा नहीं") || !offline.includes("आधिकारिक परीक्षा")) throw new Error("Offline Practice safety notice is missing");
+          const sw = await (await get("/sw.js")).text();
+          if (!sw.includes("smart-classroom-shell-v2")) throw new Error("Updated offline service-worker cache is not live");
+          console.log("Offline Practice warning and updated cache OK.");
+          console.log("Render smoke test passed. Telegram bot token is configured; webhook delivery still needs an actual Telegram message test.");
+          NODE
