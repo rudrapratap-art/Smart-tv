@@ -2,37 +2,42 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const html=fs.readFileSync(path.join(__dirname,"../public/battle.html"),"utf8");
+const js=fs.readFileSync(path.join(__dirname,"../public/battle.js"),"utf8");
+const server=fs.readFileSync(path.join(__dirname,"../server.js"),"utf8");
+const css=fs.readFileSync(path.join(__dirname,"../public/style.css"),"utf8");
 
-const html = fs.readFileSync(path.join(__dirname, "../public/battle.html"), "utf8");
-const js = fs.readFileSync(path.join(__dirname, "../public/battle.js"), "utf8");
-const server = fs.readFileSync(path.join(__dirname, "../server.js"), "utf8");
-const css = fs.readFileSync(path.join(__dirname, "../public/style.css"), "utf8");
-
-test("Team Battle join page uses a compact responsive form and clear battle states", () => {
-  assert.match(html, /battle-form/);
-  assert.match(html, /battleNotice/);
-  assert.match(html, /battleJoin/);
-  assert.match(css, /Team Battle student experience/);
-  assert.match(css, /@media\(max-width:600px\)/);
+test("Student room entry asks only for name, class and room password",()=>{
+ assert.match(html,/id="battleStudent"/);
+ assert.match(html,/id="battleClass"/);
+ assert.match(html,/id="battleRoomPassword"/);
+ assert.doesNotMatch(html,/battleAccessCode|battleSubject|battleChapter|battleSelect/);
+ assert.match(css,/room-entry-form/);
+ assert.match(css,/@media/);
 });
-
-test("Student can use the teacher's battle link without manually selecting class or battle", () => {
-  assert.match(js, /new URLSearchParams\(location\.search\)\.get\("battle"\)/);
-  assert.match(js, /battleClassWrap.*classList\.add\("hidden"\)/);
-  assert.match(js, /battleSelectWrap.*classList\.add\("hidden"\)/);
+test("Student joins by room password and receives teacher-selected subject and chapter",()=>{
+ assert.ok(js.includes("/api/team-battles/join-room"));
+ assert.ok(js.includes("roomPassword:state.roomPassword"));
+ assert.ok(js.includes("state.battle.subject"));
+ assert.ok(js.includes("state.battle.chapter"));
+ assert.ok(js.includes('count:"20",mode:"exam"'));
 });
-
-test("Subject and chapter options come from the real question catalog", () => {
-  assert.match(js, /\/api\/guest\/catalog/);
-  assert.match(js, /function updateSubjects\(/);
-  assert.match(js, /function updateChapters\(/);
-  assert.match(js, /chapters\.map|fillSelect\(\$\("battleChapter"\)/);
+test("Student answer is tied to room password, exam attempt and teacher-selected chapter",()=>{
+ assert.ok(js.includes("roomPassword:state.roomPassword"));
+ assert.ok(server.includes("req.body?.roomPassword"));
+ assert.ok(server.includes("roomSettings.room_subject"));
+ assert.ok(server.includes("roomSettings.room_chapter"));
+ assert.ok(server.includes("attempt.questions.some"));
 });
-
-test("Battle answers are tied to the quiz attempt and selected chapter", () => {
-  assert.match(js, /attemptId:state\.attemptId/);
-  assert.match(server, /guestQuiz\.getAttempt\(String\(req\.body\?\.attemptId/);
-  assert.match(server, /attempt\.filters\.subject/);
-  assert.match(server, /attempt\.filters\.chapter/);
-  assert.match(server, /attempt\.questions\.some/);
+test("Teacher can create rooms without pre-registering individual students",()=>{
+ const dashboard=fs.readFileSync(path.join(__dirname,"../public/index.html"),"utf8");
+ const app=fs.readFileSync(path.join(__dirname,"../public/app.js"),"utf8");
+ assert.ok(dashboard.includes('id="battleRoomPassword"'));
+ assert.ok(app.includes("room_mode:true"));
+ assert.ok(app.includes("room_password:password"));
+ assert.ok(!dashboard.includes("teamAMembers"));
+ assert.ok(!dashboard.includes("teamBMembers"));
+ assert.ok(!dashboard.includes("teamAName"));
+ assert.ok(!dashboard.includes("teamBName"));
+ assert.ok(app.includes('teams:[{name:"Team A",members:[]},{name:"Team B",members:[]}]'));
 });
