@@ -45,3 +45,10 @@ test("Leaderboard refresh loads the selected class and period", () => {
   assert.match(app, /\/api\/gamification\/leaderboard\?/);
   assert.match(app, /leaderboardPeriod/);
 });
+
+test("Service worker shell cache is versioned so updated offline assets replace stale cached files", () => {
+  const worker = fs.readFileSync(path.join(__dirname, "../public/sw.js"), "utf8");
+  assert.match(worker, /smart-classroom-shell-v3/);
+  assert.match(worker, /"\/offline.html"/);
+  assert.match(worker, /"\/offline.js"/);
+});
