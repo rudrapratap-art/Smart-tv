@@ -122,3 +122,39 @@ body.dark-mode{--bg:#0b1220;--card:#121e30;--ink:#e7eefb;--muted:#9aabc4;--line:
 .quick-link{display:block;color:inherit;text-decoration:none}
 .quick-link:hover{border-color:#b8cdfa;box-shadow:0 8px 20px #2864e812}
 @media(max-width:900px){.top{height:auto;min-height:76px;align-items:flex-start;gap:10px;padding-top:14px;padding-bottom:14px;flex-direction:column}.top nav{flex-wrap:wrap}.top nav .tab{font-size:11px;padding:8px 10px}}
+
+
+/* Phase 3 teacher dashboard */
+.teacher-live-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.teacher-live-stat{display:flex;align-items:baseline;gap:10px;margin:18px 0 8px}
+.teacher-live-stat b{font-size:42px;line-height:1;color:var(--blue)}
+.teacher-live-stat span,.teacher-live-meta{font-size:12px;color:var(--muted)}
+.teacher-live-meta{display:flex;gap:14px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.teacher-live-meta b{color:var(--ink)}
+.teacher-columns{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.teacher-columns>.control-card{min-width:0}
+.teacher-student-form{display:grid;grid-template-columns:1.4fr 1fr .8fr auto;gap:9px;align-items:end;margin:14px 0}
+.teacher-student-form label,.teacher-list-tools label,.teacher-attendance-tools label{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.teacher-student-form input,.teacher-student-form select,.teacher-list-tools select,.teacher-attendance-tools select,.teacher-attendance-tools input{display:block;width:100%;margin-top:5px;min-width:0}
+.teacher-list-tools,.teacher-attendance-tools{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:14px 0}
+.teacher-list-tools label,.teacher-attendance-tools label{min-width:130px;flex:1}
+.teacher-attendance-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.teacher-attendance-status{min-width:112px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.teacher-roll{display:block;color:var(--muted);font-size:10px;margin-top:4px}
+.teacher-response{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:12px}
+.teacher-response small{grid-column:1/-1;color:var(--muted);font-size:10px}
+.teacher-correct{color:#16834b;font-weight:700}.teacher-incorrect{color:#c13c3c;font-weight:700}
+.dark-mode .teacher-attendance-status{background:#17263b;color:var(--ink);border-color:#354760}
+@media(max-width:900px){.teacher-columns,.teacher-live-grid{grid-template-columns:1fr}.teacher-student-form{grid-template-columns:1fr 1fr}.teacher-student-form button{grid-column:1/-1}}
+@media(max-width:520px){.teacher-student-form{grid-template-columns:1fr}.teacher-student-form button{grid-column:auto}.teacher-live-meta{gap:8px;flex-direction:column}}
+
+.teacher-bulk-form{display:grid;grid-template-columns:1fr 150px auto;gap:9px;align-items:end;padding:12px;margin:12px 0 16px;background:var(--bg);border:1px dashed var(--line);border-radius:10px}
+.teacher-bulk-form label{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.teacher-bulk-form textarea,.teacher-bulk-form select{display:block;width:100%;margin-top:5px;min-width:0}
+@media(max-width:900px){.teacher-bulk-form{grid-template-columns:1fr 1fr}.teacher-bulk-form label:first-child{grid-column:1/-1}.teacher-bulk-form button{grid-column:1/-1}}
+@media(max-width:520px){.teacher-bulk-form{grid-template-columns:1fr}.teacher-bulk-form label:first-child,.teacher-bulk-form button{grid-column:auto}}
+
+/* Phase 4–5 additions */
+.reward-table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}.reward-table th,.reward-table td{padding:10px;border-bottom:1px solid var(--line);text-align:left}.reward-table th{color:var(--muted);font-size:11px}.badge-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.badge-chip{display:inline-flex;padding:8px 12px;border-radius:999px;background:#fff4d6;color:#76520a;border:1px solid #f4dda1;font-weight:700;font-size:12px}.battle-row{padding:14px 0;border-top:1px solid var(--line)}.battle-row>span{color:var(--muted);font-size:12px}.offline-options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}.offline-option{text-align:left;white-space:normal;min-height:48px}.offline-option:disabled{opacity:.8}.battle-row .control-buttons{flex-wrap:wrap}.battle-row .control-buttons a{display:inline-flex;align-items:center;text-decoration:none}.control-card a.secondary{display:inline-flex;align-items:center;text-decoration:none}.control-card textarea{width:100%;border:1px solid var(--line);border-radius:9px;padding:11px;font:inherit}@media(max-width:700px){.offline-options{grid-template-columns:1fr}.reward-table{font-size:11px}.reward-table th,.reward-table td{padding:7px 5px}}
+
+.tv-battle-overlay{position:fixed;right:3vw;bottom:5vh;z-index:5;min-width:280px;max-width:36vw;padding:18px 22px;border:1px solid #ffffff35;border-radius:18px;background:#0b1a32ed;color:#fff;box-shadow:0 16px 45px #0007;backdrop-filter:blur(12px)}.tv-battle-heading{font-size:15px;font-weight:800;letter-spacing:1px;margin-bottom:12px}.tv-battle-heading span{display:block;font-size:12px;color:#b8d7ff;letter-spacing:0;margin-top:5px}.tv-battle-scores{display:grid;gap:8px}.tv-battle-team{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;padding:9px 11px;border-radius:10px;background:#ffffff12}.tv-battle-team strong{font-size:22px;color:#7bd9ff}.tv-battle-team small{grid-column:1/-1;color:#b7c8dd;font-size:11px}@media(max-width:900px){.tv-battle-overlay{right:12px;bottom:12px;max-width:55vw}}

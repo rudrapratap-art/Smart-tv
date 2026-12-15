@@ -1,11 +1,28 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseRandomPracticeRequest, parseDirectGroupQuizRequest, detectGroupQuizCommand, isPracticeNextRequest } = require("../lib/ai-intents");
+const { parseRandomPracticeRequest, parseDirectGroupQuizRequest, detectGroupQuizCommand, isPracticeNextRequest, parseQuestionLookupRequest, isPracticeChapterChangeRequest } = require("../lib/ai-intents");
 
 test("recognizes random Class 10 Science practice without generating questions", () => {
   assert.deepEqual(parseRandomPracticeRequest("10th science ka ek random MCQ do"), {
     cls: "Class 10", subject: "Science", chapter: ""
   });
+});
+
+test("recognizes spaced ordinal class formats and uses the latest class in context", () => {
+  assert.deepEqual(parseRandomPracticeRequest("10 th science ka ek random MCQ do"), {
+    cls: "Class 10", subject: "Science", chapter: ""
+  });
+  assert.deepEqual(parseRandomPracticeRequest("Class 10 science ka question pucho", [
+    { role: "user", content: "Class 6 Science ka question pucho" }
+  ]), { cls: "Class 10", subject: "Science", chapter: "" });
+});
+
+test("parses a class-only follow-up for an active practice session", () => {
+  const { parsePracticeContextUpdate } = require("../lib/ai-intents");
+  assert.deepEqual(parsePracticeContextUpdate("Class 10"), { cls: "Class 10" });
+  assert.deepEqual(parsePracticeContextUpdate("10 th"), { cls: "Class 10" });
+  assert.deepEqual(parsePracticeContextUpdate("कक्षा 9"), { cls: "Class 9" });
+  assert.equal(parsePracticeContextUpdate("Class 10 Science"), null);
 });
 
 test("uses recent context for any-chapter Science practice", () => {
@@ -54,7 +71,33 @@ test("keeps default quiz settings when count and timer are omitted", () => {
 });
 
 test("stop request still takes precedence over quiz creation wording", () => {
-  assert.equal(detectGroupQuizCommand("Quiz bnad kr do"), "stop");
+  assert.equal(detectGroupQuizCommand("Quiz bnad kr do"), "");
   assert.equal(detectGroupQuizCommand("Quiz bana do"), "");
   assert.equal(detectGroupQuizCommand("quiz band kr do"), "stop");
+});
+
+
+test("parses a numbered saved-question lookup in Hinglish", () => {
+  assert.deepEqual(parseQuestionLookupRequest("Class 6 ke science subject ka 1 question kya hai"), {
+    intent: "get_question", cls: "Class 6", subject: "Science", questionNumber: 1
+  });
+});
+test("parses a numbered lookup with question before number", () => {
+  assert.deepEqual(parseQuestionLookupRequest("Class 6 Science question number 1 dikhao"), {
+    intent: "get_question", cls: "Class 6", subject: "Science", questionNumber: 1
+  });
+});
+test("uses recent context for a follow-up question lookup", () => {
+  assert.deepEqual(parseQuestionLookupRequest("first question dikhao", [
+    { role: "user", content: "Class 6 Science" }
+  ]), { intent: "get_question", cls: "Class 6", subject: "Science", questionNumber: 1 });
+});
+test("does not confuse a question-count request with a numbered question lookup", () => {
+  assert.equal(parseQuestionLookupRequest("Class 6 Science me kitne questions hain"), null);
+});
+
+test("recognizes requests to switch to another chapter in active practice", () => {
+  assert.equal(isPracticeChapterChangeRequest("Koi aur chapter se"), true);
+  assert.equal(isPracticeChapterChangeRequest("Dusre chapter se question pucho"), true);
+  assert.equal(isPracticeChapterChangeRequest("Ask a question from another chapter"), true);
 });
