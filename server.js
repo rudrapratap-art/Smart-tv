@@ -103,7 +103,7 @@ app.post("/api/learning/doubt", learningDoubtLimit, async (req, res) => {
   }
 });
 
-app.get("/api/learning/revision", guestReadLimit, async (req, res) => {
+app.get("/api/learning/revision", requireAdmin, async (req, res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({ error: "Student performance database अभी उपलब्ध नहीं है।" });
     const studentName = String(req.query.studentName || "").trim().slice(0, 60);
@@ -285,6 +285,7 @@ app.get("/api/gamification/leaderboard", guestReadLimit, async (req, res) => {
     if (!db.isConfigured()) return res.status(503).json({ error: "Leaderboard database अभी उपलब्ध नहीं है।" });
     const className = String(req.query.class || "").trim().slice(0,40);
     const period=String(req.query.period||"all");
+    if (!["all","daily","weekly","monthly"].includes(period)) return res.status(400).json({error:"Leaderboard period मान्य नहीं है।"});
     const now=new Date();
     const cutoff=period==="daily"?Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())
       :period==="weekly"?Date.now()-7*24*60*60*1000
@@ -292,8 +293,10 @@ app.get("/api/gamification/leaderboard", guestReadLimit, async (req, res) => {
     const rows = (await db.getGamificationPoints(className)).filter(row=>!cutoff||Date.parse(row.created_at||"")>=cutoff);
     const students = new Map();
     for (const row of rows) {
-      const key = String(row.student_name || "").trim().toLowerCase();
-      if (!key) continue;
+      const normalizedName = String(row.student_name || "").trim().toLocaleLowerCase();
+      const normalizedClass = String(row.class_name || "").trim().toLocaleLowerCase();
+      if (!normalizedName || !normalizedClass) continue;
+      const key = normalizedClass + "|" + normalizedName;
       const item = students.get(key) || { student_name: row.student_name, class_name: row.class_name, points: 0, quizzes: 0, correct: 0, total: 0 };
       item.points += Number(row.points || 0); item.quizzes += 1;
       item.correct += Number(row.correct || 0); item.total += Number(row.total || 0);
@@ -320,7 +323,28 @@ app.post("/api/team-battles", requireAdmin, async (req,res) => {
     if (!db.isConfigured()) return res.status(503).json({error:"Database is not configured"});
     const battle=gamification.normalizeBattleInput(req.body||{});
     const saved=await db.createTeamBattle({...battle,status:"waiting"});
-    res.status(201).json({ok:true,battle:saved});
+    if (!saved?.id) throw new Error("Battle save नहीं हो सका।");
+    const memberCodes=[];
+    for (const team of battle.teams) {
+      for (const studentName of team.members) {
+        const accessCode=crypto.randomBytes(8).toString("hex").toUpperCase();
+        memberCodes.push({
+          battle_id:saved.id, student_name:studentName, team_name:team.name,
+          code_hash:crypto.createHash("sha256").update(accessCode).digest("hex"),
+          access_code:accessCode
+        });
+      }
+    }
+    try {
+      await db.saveTeamBattleMemberCodes(memberCodes.map(({access_code,...row})=>row));
+    } catch (error) {
+      await db.updateTeamBattle(saved.id,{status:"cancelled"});
+      throw error;
+    }
+    res.status(201).json({
+      ok:true,battle:saved,
+      memberCodes:memberCodes.map(({student_name,team_name,access_code})=>({student_name,team_name,access_code}))
+    });
   } catch(error) { res.status(/Battle/.test(error.message||"")?400:500).json({error:error.message||"Battle create नहीं हो सका।"}); }
 });
 app.get("/api/team-battles", guestReadLimit, async (req,res) => {
@@ -344,11 +368,13 @@ app.post("/api/team-battles/:id/join", guestCheckLimit, async (req,res) => {
     const battle=await db.getTeamBattle(String(req.params.id).slice(0,50));
     if(!battle || battle.status!=="active") return res.status(409).json({error:"यह Team Battle active नहीं है।"});
     const studentName=String(req.body?.studentName||"").trim().slice(0,60);
-    if(!studentName) return res.status(400).json({error:"Student name जरूरी है।"});
-    const team=(battle.teams||[]).find(item=>(item.members||[]).some(name=>String(name).toLowerCase()===studentName.toLowerCase()));
-    if(!team) return res.status(403).json({error:"आप इस Battle की किसी Team में शामिल नहीं हैं।"});
+    const accessCode=String(req.body?.accessCode||"").trim().toUpperCase();
+    if(!studentName || !/^[A-F0-9]{16}$/.test(accessCode)) return res.status(400).json({error:"Student name और 16-character access code जरूरी है।"});
+    const member=await db.getTeamBattleMemberCode(battle.id,studentName);
+    const submittedHash=crypto.createHash("sha256").update(accessCode).digest("hex");
+    if(!member || !safeEqual(member.code_hash,submittedHash)) return res.status(403).json({error:"Student name या access code गलत है।"});
     res.set("Cache-Control","no-store");
-    res.json({ok:true,battle:{id:battle.id,title:battle.title,class_name:battle.class_name},team:{name:team.name}});
+    res.json({ok:true,battle:{id:battle.id,title:battle.title,class_name:battle.class_name},team:{name:member.team_name}});
   } catch(error) { res.status(500).json({error:"Battle join नहीं हो सका।"}); }
 });
 app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
@@ -357,27 +383,32 @@ app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
     const battle=await db.getTeamBattle(String(req.params.id).slice(0,50));
     if (!battle || battle.status!=="active") return res.status(409).json({error:"यह Team Battle active नहीं है।"});
     const studentName=String(req.body?.studentName||"").trim().slice(0,60);
+    const accessCode=String(req.body?.accessCode||"").trim().toUpperCase();
     const questionId=String(req.body?.questionId||"").slice(0,100);
     const selected=Number(req.body?.selectedOption);
-    if (!studentName || !questionId || !Number.isInteger(selected) || selected<0 || selected>3) return res.status(400).json({error:"Student, question और answer जरूरी हैं।"});
-    const team=(battle.teams||[]).find(item=>(item.members||[]).some(name=>String(name).toLowerCase()===studentName.toLowerCase()));
-    if (!team) return res.status(403).json({error:"आप इस Battle की किसी Team में शामिल नहीं हैं।"});
+    if (!studentName || !/^[A-F0-9]{16}$/.test(accessCode) || !questionId || !Number.isInteger(selected) || selected<0 || selected>3) return res.status(400).json({error:"Student, access code, question और answer जरूरी हैं।"});
+    const member=await db.getTeamBattleMemberCode(battle.id,studentName);
+    const submittedHash=crypto.createHash("sha256").update(accessCode).digest("hex");
+    if(!member || !safeEqual(member.code_hash,submittedHash)) return res.status(403).json({error:"Student name या access code गलत है।"});
     const question=(await db.getQuestions()).find(item=>String(item.id)===questionId);
     if (!question) return res.status(404).json({error:"Question नहीं मिला।"});
     const isCorrect=selected===Number(question.answer);
-    const answer=await db.addTeamBattleAnswer({
+    let answer=await db.addTeamBattleAnswer({
       battle_id:battle.id,question_id:questionId,student_name:studentName,
-      team_name:team.name,selected_option:selected,is_correct:isCorrect,points:isCorrect?10:0
+      team_name:member.team_name,selected_option:selected,is_correct:isCorrect,points:isCorrect?10:0
     });
+    const alreadySubmitted=!answer;
+    if (!answer) answer=await db.getTeamBattleAnswer(battle.id,questionId,studentName);
     if (!answer) return res.status(409).json({error:"इस प्रश्न का उत्तर पहले ही submit हो चुका है।"});
+    // Retry-safe recovery if the answer was stored but the points insert failed.
     await db.addGamificationPoints({
       attempt_id: "battle_" + battle.id + "_" + questionId + "_" + studentName.toLowerCase(),
       student_name: studentName, class_name: battle.class_name,
       subject: question.subject || "", chapter: question.chapter || "",
-      points: isCorrect ? 10 : 0, correct: isCorrect ? 1 : 0,
-      total: 1, percentage: isCorrect ? 100 : 0
+      points: Number(answer.points || 0), correct: answer.is_correct ? 1 : 0,
+      total: 1, percentage: answer.is_correct ? 100 : 0
     });
-    res.json({ok:true,isCorrect,points:isCorrect?10:0});
+    res.json({ok:true,isCorrect:Boolean(answer.is_correct),points:Number(answer.points||0),alreadySubmitted});
   } catch(error) { console.error("Team Battle answer:",error.message); res.status(500).json({error:"Answer save नहीं हो सका।"}); }
 });
 app.get("/api/team-battles/:id/score", guestReadLimit, async (req,res) => {
@@ -611,7 +642,7 @@ app.get("/api/teacher/attendance/report", requireAdmin, async (req, res) => {
     if (!db.isConfigured()) return res.status(503).json({ error: "Database is not configured" });
     const month = String(req.query.month || "").trim();
     const className = String(req.query.class || "").trim().slice(0, 40);
-    if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ error: "महीना YYYY-MM format में चुनें।" });
+    if (!teacherDashboard.isValidMonth(month)) return res.status(400).json({ error: "महीना YYYY-MM format में चुनें।" });
     const fromDate = month + "-01";
     const toDate = new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5,7)), 0)).toISOString().slice(0,10);
     const records = await db.getAttendanceReport(className, fromDate, toDate);
@@ -720,6 +751,21 @@ app.post("/api/ai/generate", requireAdmin, async (req, res) => {
   } catch (error) {
     console.error("Gemini generation:", error.message);
     res.status(502).json({ error: error.message || "Question generation failed" });
+  }
+});
+
+app.post("/api/questions/append", requireAdmin, async (req,res) => {
+  try {
+    if (!db.isConfigured()) return res.status(503).json({error:"Database is not configured"});
+    if (!Array.isArray(req.body?.questions) || req.body.questions.length < 1 || req.body.questions.length > 100) {
+      return res.status(400).json({error:"questions array में 1–100 प्रश्न जरूरी हैं।"});
+    }
+    const questions=await db.appendQuestions(req.body.questions);
+    await broadcastQuestionBank();
+    res.status(201).json({ok:true,count:questions.length});
+  } catch(error) {
+    console.error("Append questions API:",error.message);
+    res.status(500).json({error:"नए प्रश्न Question Bank में save नहीं हो सके।"});
   }
 });
 
