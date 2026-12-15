@@ -692,7 +692,7 @@ if($("createTeamBattle"))$("createTeamBattle").addEventListener("click",async()=
   title:$("battleTitle")?.value.trim()||"Quiz Room",
   class_name:$("battleClass")?.value||"",
   subject:$("battleSubject")?.value||"",chapter:$("battleChapter")?.value||"",
-  teams:[{name:$("teamAName")?.value.trim()||"Team A",members:[]},{name:$("teamBName")?.value.trim()||"Team B",members:[]}]
+  teams:[{name:"Team A",members:[]},{name:"Team B",members:[]}]
  };
  if(password.trim().length<4){if(status)status.textContent="Room Password कम-से-कम 4 characters का रखें।";return;}
  if(!payload.subject||!payload.chapter){if(status)status.textContent="पहले Subject और Chapter चुनें।";return;}
