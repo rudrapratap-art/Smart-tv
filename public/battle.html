@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102b57"><link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css"><title>Quiz Room • Smart Classroom</title>
+</head>
+<body class="battle-page room-page">
+<main class="battle-shell room-shell">
+  <header class="battle-header"><a class="battle-brand" href="/"><span class="battle-logo">SC</span><span><b>SMART CLASSROOM</b><small>LIVE QUIZ ROOM</small></span></a><span class="room-top-label">STUDENT PORTAL</span></header>
+  <section class="room-welcome"><div class="room-welcome-copy"><span class="battle-kicker">ENTER • PLAY • LEARN</span><h1>Welcome to<br><em>Quiz Room</em></h1><p>अपनी जानकारी डालें और Teacher द्वारा बनाए गए Test में शामिल हों।</p></div><div class="room-illustration" aria-hidden="true"><div class="room-door">🚪</div><div class="room-illustration-caption">YOUR CLASSROOM<br><b>YOUR CHALLENGE</b></div></div></section>
+  <section id="battleJoinCard" class="battle-card room-entry-card">
+    <div class="room-entry-heading"><div><span class="battle-step">STUDENT LOGIN</span><h2>Room में प्रवेश करें</h2><p>Teacher से मिला Room Password डालें।</p></div><span class="room-key-icon">🔐</span></div>
+    <div id="battleNotice" class="battle-notice" role="status" aria-live="polite">Teacher के Room Password से Join करें।</div>
+    <div class="room-entry-form">
+      <label class="battle-field"><span>Student Name</span><input id="battleStudent" autocomplete="name" maxlength="60" placeholder="अपना पूरा नाम लिखें"></label>
+      <label class="battle-field"><span>Class</span><select id="battleClass"><option value="">अपनी Class चुनें</option><option>Class 6</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option></select></label>
+      <label class="battle-field room-password-field"><span>Room Password</span><input id="battleRoomPassword" type="password" maxlength="40" autocomplete="current-password" placeholder="Teacher द्वारा दिया गया Password"></label>
+    </div>
+    <button class="battle-join-btn room-enter-btn" id="battleJoin">Enter Quiz Room <span>→</span></button>
+    <p class="room-entry-foot">🔒 Password केवल Teacher से प्राप्त करें। Subject और Chapter Teacher पहले से सेट करेंगे।</p>
+  </section>
+  <section id="battlePlay" class="battle-card battle-play hidden">
+    <div class="room-session-head"><div><span class="battle-step">YOU ARE IN THE ROOM</span><h2 id="battleRoomTitle">Quiz Room</h2><p id="battleRoomMeta" class="muted"></p></div><span class="battle-live"><i></i> LIVE</span></div>
+    <div class="battle-play-top"><div><span class="battle-step">YOUR TEAM</span><h2 id="battleTeamName">Team</h2></div></div>
+    <div class="battle-progress-meta"><span id="battleQuestionCount">Question 1</span><span id="battleProgressText">0%</span></div>
+    <div class="battle-progress"><i id="battleProgressBar"></i></div>
+    <div class="battle-question"><span>QUESTION</span><h3 id="battleQuestion"></h3></div>
+    <div id="battleOptions" class="battle-answer-list"></div>
+    <div id="battleFeedback" class="battle-feedback" role="status" aria-live="polite"></div>
+    <button class="battle-next-btn" id="battleNext" disabled>Next Question <span>→</span></button>
+  </section>
+  <section id="battleFinal" class="battle-card battle-finish hidden"><div class="battle-finish-icon">🏆</div><span class="battle-step">TEST COMPLETED</span><h2>बहुत अच्छा खेला!</h2><p>आपका Test पूरा हो गया। Teacher से Result और Team Scoreboard देखें।</p><a href="/" class="battle-join-btn">Back to Classroom</a></section>
+  <footer class="battle-footer">Smart Classroom • Learn better, together.</footer>
+</main>
+<script src="/battle.js"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script>
+</body></html>

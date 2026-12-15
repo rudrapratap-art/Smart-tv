@@ -1,0 +1,67 @@
+name: Render current production smoke test
+
+on:
+  push:
+    branches:
+      - feature/phase3-teacher-dashboard
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check currently deployed Render service
+        env:
+          BASE_URL: https://smart-tv-117l.onrender.com
+        run: |
+          node <<'NODE'
+          const base = process.env.BASE_URL.replace(/\/$/, "");
+          const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+          async function get(path) {
+            const response = await fetch(base + path, { headers: { "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(15000) });
+            if (!response.ok) throw new Error(path + " returned HTTP " + response.status);
+            return response;
+          }
+          let health;
+          let lastError;
+          for (let attempt = 1; attempt <= 18; attempt++) {
+            try { health = await (await get("/health")).json(); if (health.ok) break; }
+            catch (error) { lastError = error; }
+            await sleep(10000);
+          }
+          if (!health?.ok) throw lastError || new Error("Render health check failed");
+          if (!health.databaseConfigured) throw new Error("Render Supabase environment is not configured");
+          if (!health.telegramConfigured) throw new Error("Render Telegram token is not configured");
+          console.log("Live Render health OK; Supabase and Telegram credentials are configured.");
+
+          const socketResponse = await get("/socket.io/?EIO=4&transport=polling&t=smoke");
+          const socketHandshake = await socketResponse.text();
+          if (!socketHandshake.startsWith("0{")) throw new Error("Socket.IO handshake failed");
+          console.log("Socket.IO handshake OK.");
+          
+          for (const page of ["/", "/quiz.html"]) {
+            await get(page);
+            console.log("Live page OK:", page);
+          }
+
+          const catalog = await (await get("/api/guest/catalog")).json();
+          const cls = catalog.catalog?.find(item => item.subjects?.some(subject => subject.chapters?.length));
+          const subject = cls?.subjects?.find(item => item.chapters?.length);
+          const chapter = subject?.chapters?.find(item => item.count > 0);
+          if (!cls || !subject || !chapter) throw new Error("Live Supabase Question Bank catalog is empty");
+          console.log("Live Supabase Question Bank OK:", cls.name, subject.name, chapter.name, chapter.count);
+
+          const params = new URLSearchParams({ cls: cls.name, subject: subject.name, chapter: chapter.name, count: "1", mode: "exam" });
+          const quiz = await (await get("/api/guest/questions?" + params)).json();
+          if (!quiz.attemptId || quiz.questions?.length !== 1) throw new Error("Live exam question API failed");
+          if ("answer" in quiz.questions[0] || "explain" in quiz.questions[0]) throw new Error("Live public question response leaks answer key");
+          console.log("Live exam question API OK; answer key hidden.");
+          console.log("Smoke test passed. Telegram webhook still requires a real /start message in Telegram.");
+          NODE

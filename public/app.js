@@ -118,6 +118,28 @@ async function bootstrapRemote(){
  $("totalCount").textContent=questions.length;renderList();renderController();
  if(socket&&socket.connected)socket.emit("join-room",room);
 }
+async function loadStudentPerformance(){
+ const status=$("studentPerformanceStatus"),key=localStorage.getItem("sc_admin_key")||"";
+ if(!key){if(status)status.textContent="पहले Settings में Cloud Admin API Key सेव करें।";return}
+ if(status)status.textContent="Student performance report लोड हो रही है…";
+ try{
+  const response=await fetch("/api/student-performance",{headers:{"X-Admin-Key":key},cache:"no-store"});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+  $("practiceAttempts").textContent=data.summary.attempts;
+  $("practiceStudents").textContent=data.summary.students;
+  $("practiceQuestions").textContent=data.summary.questions;
+  $("practiceAccuracy").textContent=data.summary.accuracy+"%";
+  $("practiceStudentTable").innerHTML=data.students.length
+   ? "<div class='table-wrap'><table><thead><tr><th>Student</th><th>Class</th><th>Tests</th><th>Questions</th><th>Correct</th><th>Accuracy</th></tr></thead><tbody>"+data.students.map(x=>"<tr><td>"+esc(x.name)+"</td><td>"+esc(x.class_name)+"</td><td>"+x.attempts+"</td><td>"+x.total+"</td><td>"+x.correct+"</td><td>"+x.accuracy+"%</td></tr>").join("")+"</tbody></table></div>"
+   : "<p class='muted'>अभी Guest Self Practice का कोई cloud result नहीं है।</p>";
+  $("practiceChapterTable").innerHTML=data.chapters.length
+   ? "<div class='table-wrap'><table><thead><tr><th>Class</th><th>Subject</th><th>Chapter</th><th>Tests</th><th>Accuracy</th><th>Status</th></tr></thead><tbody>"+data.chapters.map(x=>"<tr><td>"+esc(x.class_name)+"</td><td>"+esc(x.subject)+"</td><td>"+esc(x.chapter)+"</td><td>"+x.attempts+"</td><td>"+x.accuracy+"%</td><td>"+(x.needs_revision?"<b>Needs revision</b>":"Good")+"</td></tr>").join("")+"</tbody></table></div>"
+   : "<p class='muted'>अभी Chapter performance उपलब्ध नहीं है।</p>";
+  if(status)status.textContent="Student performance report updated.";
+ }catch(error){if(status)status.textContent="Report load failed: "+error.message;console.error("Student performance:",error)}
+}
+if($("refreshStudentPerformance"))$("refreshStudentPerformance").onclick=loadStudentPerformance;
+
 let cloudAnalytics = null;
 async function loadCloudAnalytics(){
  const status=$("telegramAnalyticsStatus");
@@ -144,7 +166,61 @@ async function loadCloudAnalytics(){
 }
 if($("refreshTelegramAnalytics"))$("refreshTelegramAnalytics").onclick=loadCloudAnalytics;
 
-function showPage(id){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===id));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.page===id));if(id==="controller")renderController();if(id==="analytics")loadCloudAnalytics()}
+function showPage(id){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===id));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.page===id));if(id==="controller")renderController();if(id==="teacher")loadTeacherDashboard();if(id==="analytics"){loadCloudAnalytics();loadStudentPerformance()}}
+
+let teacherStudents = [];
+let teacherEditingStudentId = null;
+let teacherAttendanceRows = [];
+function teacherAdminKey(){return localStorage.getItem("sc_admin_key")||""}
+async function teacherApi(url, options = {}) {
+ const key=teacherAdminKey();if(!key)throw new Error("पहले Settings में Cloud Admin API Key सेव करें।");
+ const response=await fetch(url,{...options,headers:{"Content-Type":"application/json","X-Admin-Key":key,...(options.headers||{})},cache:"no-store"});
+ const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||("HTTP "+response.status));return data;
+}
+function teacherDateToday(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function renderTeacherStudents(){
+ const list=$("teacherStudentList");if(!list)return;$("teacherRosterCount").textContent=teacherStudents.length+" students";
+ list.innerHTML=teacherStudents.length?"<div class='table-wrap'><table><thead><tr><th>Name</th><th>Class</th><th>Roll</th><th>Actions</th></tr></thead><tbody>"+teacherStudents.map(student=>"<tr><td>"+esc(student.full_name)+"</td><td>"+esc(student.class_name)+"</td><td>"+esc(student.roll_number||"—")+"</td><td><button class='secondary teacher-edit-student' data-id='"+esc(student.id)+"' type='button'>Edit</button> <button class='secondary teacher-delete-student' data-id='"+esc(student.id)+"' type='button'>Delete</button></td></tr>").join("")+"</tbody></table></div>":"<p class='muted'>इस filter में अभी कोई विद्यार्थी नहीं है।</p>";
+ list.querySelectorAll(".teacher-edit-student").forEach(button=>button.addEventListener("click",()=>editTeacherStudent(button.dataset.id)));
+ list.querySelectorAll(".teacher-delete-student").forEach(button=>button.addEventListener("click",()=>deleteTeacherStudent(button.dataset.id)));
+}
+async function loadTeacherStudents(){const cls=$("teacherRosterClass").value;const data=await teacherApi("/api/teacher/students"+(cls?"?class="+encodeURIComponent(cls):""));teacherStudents=data.students||[];renderTeacherStudents();await loadTeacherAttendance();}
+function editTeacherStudent(id){const student=teacherStudents.find(item=>item.id===id);if(!student)return;teacherEditingStudentId=id;$("teacherStudentName").value=student.full_name;$("teacherStudentClass").value=student.class_name;$("teacherStudentRoll").value=student.roll_number||"";$("teacherStudentSave").textContent="Save Changes";$("teacherStudentName").focus();}
+async function deleteTeacherStudent(id){const student=teacherStudents.find(item=>item.id===id);if(!student||!confirm(student.full_name+" को roster से हटाएँ? इससे उसकी attendance records भी हट जाएँगी।"))return;try{await teacherApi("/api/teacher/students/"+encodeURIComponent(id),{method:"DELETE"});await loadTeacherStudents();toast("Student deleted")}catch(error){toast(error.message)}}
+async function saveTeacherStudent(event){event.preventDefault();const payload={full_name:$("teacherStudentName").value.trim(),class_name:$("teacherStudentClass").value,roll_number:$("teacherStudentRoll").value.trim()};if(!payload.full_name||!payload.class_name)return;$("teacherStudentSave").disabled=true;try{await teacherApi(teacherEditingStudentId?"/api/teacher/students/"+encodeURIComponent(teacherEditingStudentId):"/api/teacher/students",{method:teacherEditingStudentId?"PUT":"POST",body:JSON.stringify(payload)});teacherEditingStudentId=null;$("teacherStudentForm").reset();$("teacherStudentSave").textContent="＋ Add Student";await loadTeacherStudents();toast("Student saved")}catch(error){toast(error.message)}finally{$("teacherStudentSave").disabled=false}}
+function renderTeacherAttendance(){const root=$("teacherAttendanceList");if(!root)return;root.innerHTML=teacherAttendanceRows.length?"<div class='table-wrap'><table><thead><tr><th>Student</th><th>Attendance</th></tr></thead><tbody>"+teacherAttendanceRows.map(row=>"<tr><td>"+esc(row.full_name)+"<small class='teacher-roll'>"+esc(row.class_name)+(row.roll_number?" • Roll "+esc(row.roll_number):"")+"</small></td><td><select class='teacher-attendance-status' data-id='"+esc(row.id)+"'><option value='present' "+(row.attendance?.status==="present"?"selected":"")+">Present</option><option value='absent' "+(row.attendance?.status==="absent"?"selected":"")+">Absent</option><option value='late' "+(row.attendance?.status==="late"?"selected":"")+">Late</option><option value='leave' "+(row.attendance?.status==="leave"?"selected":"")+">Leave</option></select></td></tr>").join("")+"</tbody></table></div>":"<p class='muted'>इस कक्षा में कोई active student नहीं है। पहले Student Management में जोड़ें।</p>"}
+async function loadTeacherAttendance(){if(!$("attendanceDate"))return;const cls=$("attendanceClass").value,date=$("attendanceDate").value||teacherDateToday(),query=new URLSearchParams({date});if(cls)query.set("class",cls);try{const data=await teacherApi("/api/teacher/attendance?"+query.toString());teacherAttendanceRows=data.students||[];renderTeacherAttendance()}catch(error){$("teacherAttendanceList").innerHTML="<p class='error-text'>"+esc(error.message)+"</p>"}}
+async function saveTeacherAttendance(){const records=[...document.querySelectorAll(".teacher-attendance-status")].map(select=>({student_id:select.dataset.id,status:select.value}));if(!records.length)return toast("Attendance के लिए विद्यार्थी उपलब्ध नहीं हैं।");$("saveTeacherAttendance").disabled=true;try{const data=await teacherApi("/api/teacher/attendance",{method:"POST",body:JSON.stringify({date:$("attendanceDate").value,records})});toast(data.saved+" attendance records saved");await loadTeacherAttendance()}catch(error){toast(error.message)}finally{$("saveTeacherAttendance").disabled=false}}
+function setAllAttendance(status){document.querySelectorAll(".teacher-attendance-status").forEach(select=>select.value=status)}
+async function loadTeacherAttendanceReport(){const month=$("attendanceMonth").value;if(!month)return toast("महीना चुनें।");const cls=$("attendanceReportClass").value,query=new URLSearchParams({month});if(cls)query.set("class",cls);$("teacherAttendanceReport").innerHTML="<p class='muted'>Report लोड हो रही है…</p>";try{const data=await teacherApi("/api/teacher/attendance/report?"+query.toString());$("teacherAttendanceReport").innerHTML=data.students.length?"<div class='table-wrap'><table><thead><tr><th>Student</th><th>Class</th><th>Present</th><th>Absent</th><th>Late</th><th>Leave</th><th>Marked days</th></tr></thead><tbody>"+data.students.map(row=>"<tr><td>"+esc(row.name)+"</td><td>"+esc(row.class_name)+"</td><td>"+row.present+"</td><td>"+row.absent+"</td><td>"+row.late+"</td><td>"+row.leave+"</td><td>"+row.marked+"</td></tr>").join("")+"</tbody></table></div>":"<p class='muted'>इस महीने का attendance record उपलब्ध नहीं है।</p>"}catch(error){$("teacherAttendanceReport").innerHTML="<p class='error-text'>"+esc(error.message)+"</p>"}}
+async function loadTeacherLive(){try{const data=await teacherApi("/api/teacher/live?room="+encodeURIComponent(room));$("teacherDisplayCount").textContent=data.connectedDisplays;$("teacherLiveRoom").textContent=data.room;$("teacherLiveQuestion").textContent=data.tv.total?data.tv.question+" / "+data.tv.total:"—";$("teacherTelegramQuizzes").textContent=data.activeTelegramQuizzes;$("teacherLiveStatus").textContent=data.tv.connected?"TV display connected":"इस room में TV display connected नहीं है";$("teacherLiveResponses").innerHTML=data.recentTelegramResponses.length?data.recentTelegramResponses.map(item=>"<div class='teacher-response'><b>"+esc(item.name)+"</b><span class='"+(item.correct?"teacher-correct":"teacher-incorrect")+"'>"+(item.correct?"Correct":"Incorrect")+"</span><small>"+esc(item.time?new Date(item.time).toLocaleTimeString():"")+"</small></div>").join(""):"<p class='muted'>Active Telegram quiz में अभी कोई नया response नहीं है।</p>"}catch(error){$("teacherLiveStatus").textContent=error.message}}
+async function loadTeacherDashboard(){$("teacherLiveStatus").textContent="Live status लोड हो रहा है…";try{await Promise.all([loadTeacherStudents(),loadTeacherLive()])}catch(error){$("teacherLiveStatus").textContent=error.message;$("teacherStudentList").innerHTML="<p class='error-text'>"+esc(error.message)+"</p>"}}
+
+async function bulkAddTeacherStudents(event){
+ event.preventDefault();
+ const names=[...new Set($("teacherBulkNames").value.split(/[\n,;]+/).map(name=>name.trim()).filter(name=>name.length>=2))];
+ const class_name=$("teacherBulkClass").value;
+ if(!class_name||!names.length)return toast("Class चुनें और विद्यार्थियों के नाम लिखें।");
+ if(names.length>300)return toast("एक बार में अधिकतम 300 नाम जोड़ सकते हैं।");
+ $("teacherBulkAdd").disabled=true;
+ try{const data=await teacherApi("/api/teacher/students/bulk",{method:"POST",body:JSON.stringify({class_name,names})});$("teacherBulkNames").value="";$("teacherBulkClass").value="";await loadTeacherStudents();toast(data.saved+" विद्यार्थी सेव हुए");}
+ catch(error){toast(error.message)}
+ finally{$("teacherBulkAdd").disabled=false}
+}
+if($("teacherBulkStudentForm"))$("teacherBulkStudentForm").addEventListener("submit",bulkAddTeacherStudents);
+if($("teacherStudentForm"))$("teacherStudentForm").addEventListener("submit",saveTeacherStudent);
+if($("teacherRosterClass"))$("teacherRosterClass").addEventListener("change",loadTeacherStudents);
+if($("attendanceClass"))$("attendanceClass").addEventListener("change",loadTeacherAttendance);
+if($("attendanceDate"))$("attendanceDate").addEventListener("change",loadTeacherAttendance);
+if($("attendanceAllPresent"))$("attendanceAllPresent").onclick=()=>setAllAttendance("present");
+if($("attendanceAllAbsent"))$("attendanceAllAbsent").onclick=()=>setAllAttendance("absent");
+if($("saveTeacherAttendance"))$("saveTeacherAttendance").onclick=saveTeacherAttendance;
+if($("loadAttendanceReport"))$("loadAttendanceReport").onclick=loadTeacherAttendanceReport;
+if($("refreshTeacherDashboard"))$("refreshTeacherDashboard").onclick=loadTeacherDashboard;
+if($("attendanceDate"))$("attendanceDate").value=teacherDateToday();
+if($("attendanceMonth"))$("attendanceMonth").value=teacherDateToday().slice(0,7);
+setInterval(()=>{if($("teacher")?.classList.contains("active"))loadTeacherLive()},15000);
+
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 if($("quickAi"))$("quickAi").onclick=()=>showPage("ai");
 function move(n){
@@ -503,3 +579,156 @@ if ($("aiSave")) $("aiSave").onclick = async () => {
  $("aiPreview").innerHTML="";$("aiSave").classList.add("hidden");aiGeneratedQuestions=[];
  toast(additions.length+" AI questions added");
 };
+
+
+
+/* Offline Practice + Team Battle dashboard workflows */
+function classroomAdminHeaders(extra = {}) {
+ const key=localStorage.getItem("sc_admin_key")||"";
+ if(!key)throw new Error("पहले Settings में Cloud Admin API Key सेव करें।");
+ return {"Content-Type":"application/json","X-Admin-Key":key,...extra};
+}
+async function classroomApi(url, options = {}) {
+ const response=await fetch(url,{...options,headers:classroomAdminHeaders(options.headers||{}),cache:"no-store"});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+ return data;
+}
+function classroomEscape(value) {
+ return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function offlinePackKey(filters) {
+ return "sc-offline-pack:"+[filters.cls,filters.subject,filters.chapter].map(encodeURIComponent).join(":");
+}
+async function downloadOfflinePracticePack() {
+ const button=$("downloadOfflinePack"),status=$("offlinePackStatus");
+ const filters={cls:$("offlineClass")?.value.trim()||"",subject:$("offlineSubject")?.value.trim()||"",chapter:$("offlineChapter")?.value.trim()||""};
+ if(!filters.cls||!filters.subject||!filters.chapter){if(status)status.textContent="Class, Subject और Chapter भरना जरूरी है।";return;}
+ if(button){button.disabled=true;button.textContent="Downloading…";}
+ if(status)status.textContent="Question Bank से Practice Pack डाउनलोड हो रहा है…";
+ try{
+  const params=new URLSearchParams({...filters,count:"50"});
+  const response=await fetch("/api/guest/offline-pack?"+params.toString(),{cache:"no-store"});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+  if(!Array.isArray(data.questions)||!data.questions.length)throw new Error("इस Chapter में कोई valid question नहीं मिला।");
+  const key=offlinePackKey(filters);
+  localStorage.setItem(key,JSON.stringify(data));
+  if(status)status.textContent="✓ "+data.questions.length+" प्रश्न इस device/browser में सेव हुए। अब Open Offline Practice दबाएँ।";
+  toast(data.questions.length+" Offline questions saved");
+ }catch(error){if(status)status.textContent="Download failed: "+error.message;toast("Offline Pack: "+error.message);}
+ finally{if(button){button.disabled=false;button.textContent="⬇ Download Offline Pack";}}
+}
+if($("downloadOfflinePack"))$("downloadOfflinePack").addEventListener("click",downloadOfflinePracticePack);
+
+let createdBattleCodes=[];
+let currentTeacherBattleId="";
+function parseBattleMembers(value){return [...new Set(String(value||"").split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean))];}
+function renderBattleCodes(codes){
+ const root=$("teamBattleList");if(!root)return;
+ if(!codes.length){root.innerHTML="";return;}
+ root.innerHTML="<h4>विद्यार्थियों के Personal Access Codes — अभी सुरक्षित कर लें</h4><p class='muted'>ये codes केवल Battle बनाते समय एक बार दिखते हैं। हर विद्यार्थी को उसका code अलग से दें।</p><div class='table-wrap'><table><thead><tr><th>Student</th><th>Team</th><th>Access Code</th></tr></thead><tbody>"+codes.map(row=>"<tr><td>"+classroomEscape(row.student_name)+"</td><td>"+classroomEscape(row.team_name)+"</td><td><code>"+classroomEscape(row.access_code)+"</code> <button type='button' class='secondary copy-battle-code' data-code='"+classroomEscape(row.access_code)+"'>Copy</button></td></tr>").join("")+"</tbody></table></div>";
+ root.querySelectorAll(".copy-battle-code").forEach(button=>button.addEventListener("click",()=>{if(navigator.clipboard?.writeText){navigator.clipboard.writeText(button.dataset.code).then(()=>toast("Access code copied")).catch(()=>toast("Copy failed"));}else toast("Code manually copy करें");}));
+}
+let battleCatalog=[];
+function fillBattleSelect(el,items,placeholder,valueOf=x=>x,labelOf=x=>x){
+ if(!el)return;
+ el.innerHTML='<option value="">'+classroomEscape(placeholder)+'</option>'+items.map(item=>'<option value="'+classroomEscape(valueOf(item))+'">'+classroomEscape(labelOf(item))+'</option>').join("");
+}
+async function loadBattleCatalog(){
+ const subject=$("battleSubject"),chapter=$("battleChapter");if(!subject||!chapter)return;
+ try{
+  const data=await classroomApi("/api/guest/catalog",{headers:{}});
+  battleCatalog=data.catalog||[];
+  updateBattleRoomSubjects();
+ }catch(error){fillBattleSelect(subject,[],"Subject load नहीं हुआ");}
+}
+function updateBattleRoomSubjects(){
+ const cls=$("battleClass")?.value||"",row=battleCatalog.find(x=>x.name===cls),subjects=row?.subjects||[];
+ fillBattleSelect($("battleSubject"),subjects,"Subject चुनें",x=>x.name,x=>x.name);
+ updateBattleRoomChapters();
+}
+function updateBattleRoomChapters(){
+ const cls=$("battleClass")?.value||"",subject=$("battleSubject")?.value||"";
+ const row=battleCatalog.find(x=>x.name===cls),item=(row?.subjects||[]).find(x=>x.name===subject),chapters=item?.chapters||[];
+ fillBattleSelect($("battleChapter"),chapters,"Chapter चुनें",x=>x.name,x=>x.name+" ("+x.count+")");
+ if($("battleChapter"))$("battleChapter").disabled=!chapters.length;
+}
+async function loadTeamBattleList(){
+ const root=$("teamBattleList");if(!root)return;
+ try{
+  const cls=$("battleClass")?.value||"";
+  const data=await classroomApi("/api/team-battles?class="+encodeURIComponent(cls),{headers:{}});
+  const rows=data.battles||[];
+  const html=rows.length?rows.map(b=>{
+   const id=classroomEscape(b.id),status=classroomEscape(b.status),title=classroomEscape(b.title);
+   const controls=b.status==="waiting"?"<button type='button' class='primary battle-activate' data-id='"+id+"'>▶ Start Room</button>":b.status==="active"?"<button type='button' class='secondary battle-finish' data-id='"+id+"'>Finish Room</button>":"";
+   return "<article class='control-card room-list-card' style='margin-top:12px'><div><b>"+title+"</b><span class='room-status "+status+"'>"+status.toUpperCase()+"</span></div><p class='muted'>"+classroomEscape(b.class_name)+" • "+classroomEscape(b.subject||"")+" • "+classroomEscape(b.chapter||"")+"</p><p>"+(b.teams||[]).map(t=>classroomEscape(t.name)).join(" vs ")+"</p>"+controls+" <a class='secondary' href='/battle.html' target='_blank' rel='noopener'>Student Room Page ↗</a> <button type='button' class='secondary battle-score' data-id='"+id+"'>View Score</button></article>";
+  }).join(""):"<p class='muted'>इस Class में अभी कोई Quiz Room नहीं है।</p>";
+  let cards=root.querySelector(".team-battle-cards");if(!cards){cards=document.createElement("div");cards.className="team-battle-cards";root.appendChild(cards);}cards.innerHTML=html;
+  root.querySelectorAll(".battle-activate").forEach(button=>button.addEventListener("click",()=>setTeamBattleStatus(button.dataset.id,"active")));
+  root.querySelectorAll(".battle-finish").forEach(button=>button.addEventListener("click",()=>setTeamBattleStatus(button.dataset.id,"finished")));
+  root.querySelectorAll(".battle-score").forEach(button=>button.addEventListener("click",()=>showTeamBattleScore(button.dataset.id)));
+ }catch(error){root.innerHTML="<p class='muted'>Room list load नहीं हुई: "+classroomEscape(error.message)+"</p>";}
+}
+async function setTeamBattleStatus(id,status){
+ const label=status==="active"?"Start":"Finish";
+ if(status==="active"&&!confirm("इस Quiz Room को शुरू करें? अब विद्यार्थी Class और Room Password से Join कर सकेंगे।"))return;
+ try{await classroomApi("/api/team-battles/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status})});toast("Quiz Room "+(status==="active"?"started":"finished"));await loadTeamBattleList();}
+ catch(error){toast(label+" failed: "+error.message);}
+}
+async function showTeamBattleScore(id){
+ try{
+  const data=await classroomApi("/api/team-battles/"+encodeURIComponent(id)+"/score",{headers:{}});
+  const lines=(data.teams||[]).map(row=>row.team+": "+row.points+" points ("+row.correct+" correct / "+row.answers+" answers)").join("\n");
+  alert(lines||"अभी कोई answer submit नहीं हुआ है।");
+ }catch(error){toast("Score load failed: "+error.message);}
+}
+if($("createTeamBattle"))$("createTeamBattle").addEventListener("click",async()=>{
+ const button=$("createTeamBattle"),status=$("battleStatus");
+ const password=$("battleRoomPassword")?.value||"";
+ const payload={
+  room_mode:true,room_password:password,
+  title:$("battleTitle")?.value.trim()||"Quiz Room",
+  class_name:$("battleClass")?.value||"",
+  subject:$("battleSubject")?.value||"",chapter:$("battleChapter")?.value||"",
+  teams:[{name:"Team A",members:[]},{name:"Team B",members:[]}]
+ };
+ if(password.trim().length<4){if(status)status.textContent="Room Password कम-से-कम 4 characters का रखें।";return;}
+ if(!payload.subject||!payload.chapter){if(status)status.textContent="पहले Subject और Chapter चुनें।";return;}
+ if(button){button.disabled=true;button.textContent="Creating Room…";}
+ if(status)status.textContent="Quiz Room बनाया जा रहा है…";
+ try{
+  const data=await classroomApi("/api/team-battles",{method:"POST",body:JSON.stringify(payload)});
+  currentTeacherBattleId=data.battle?.id||"";
+  if(status)status.innerHTML="✓ Room बन गया! <b>"+classroomEscape(payload.class_name)+" / "+classroomEscape(payload.subject)+" / "+classroomEscape(payload.chapter)+"</b><br>Room Password: <b>"+classroomEscape(password)+"</b><br>अब नीचे Start Room दबाएँ। Students को यह Password और <a href='/battle.html' target='_blank' rel='noopener'>Join Page</a> दें।";
+  toast("Quiz Room created");
+  await loadTeamBattleList();
+ }catch(error){if(status)status.textContent="Create failed: "+error.message;toast("Quiz Room: "+error.message);}
+ finally{if(button){button.disabled=false;button.textContent="＋ Create Quiz Room";}}
+});
+if($("battleClass"))$("battleClass").addEventListener("change",()=>{updateBattleRoomSubjects();loadTeamBattleList();});
+if($("battleSubject"))$("battleSubject").addEventListener("change",updateBattleRoomChapters);
+loadBattleCatalog();
+if($("refreshLeaderboard"))$("refreshLeaderboard").addEventListener("click",async()=>{
+ const root=$("leaderboardList");if(root)root.textContent="Leaderboard loading…";
+ try{
+  const params=new URLSearchParams({class:$("leaderboardClass")?.value||"",period:$("leaderboardPeriod")?.value||"all"});
+  const data=await classroomApi("/api/gamification/leaderboard?"+params.toString(),{headers:{}});
+  const rows=data.leaderboard||[];
+  if(root)root.innerHTML=rows.length?"<div class='table-wrap'><table><thead><tr><th>#</th><th>Student</th><th>Class</th><th>Points</th><th>Accuracy</th></tr></thead><tbody>"+rows.map((r,i)=>"<tr><td>"+(i+1)+"</td><td>"+classroomEscape(r.student_name)+"</td><td>"+classroomEscape(r.class_name)+"</td><td>"+r.points+"</td><td>"+r.accuracy+"%</td></tr>").join("")+"</tbody></table></div>":"<p class='muted'>अभी कोई points उपलब्ध नहीं हैं। Quiz या Team Battle के बाद यहाँ दिखेंगे।</p>";
+ }catch(error){if(root)root.textContent="Leaderboard load failed: "+error.message;}
+});
+if($("leaderboardClass"))$("leaderboardClass").addEventListener("change",()=>{if($("refreshLeaderboard"))$("refreshLeaderboard").click();});
+if($("leaderboardPeriod"))$("leaderboardPeriod").addEventListener("change",()=>{if($("refreshLeaderboard"))$("refreshLeaderboard").click();});
+if($("battleClass"))$("battleClass").addEventListener("change",loadTeamBattleList);
+if($("badgeStudentName"))$("badgeStudentName").addEventListener("change",async()=>{
+ const name=$("badgeStudentName").value.trim(),cls=$("battleClass")?.value||"";
+ const root=$("studentBadges");if(!root||!name)return;
+ try{
+  const params=new URLSearchParams({studentName:name,class:cls});
+  const data=await classroomApi("/api/gamification/badges?"+params.toString(),{headers:{}});
+  root.textContent=(data.badges||[]).map(b=>b.name).join(" • ")||"अभी कोई badge नहीं मिला।";
+ }catch(error){root.textContent="Badges load failed: "+error.message;}
+});
+if($("teamBattleList"))loadTeamBattleList();
