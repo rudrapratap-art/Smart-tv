@@ -579,3 +579,127 @@ if ($("aiSave")) $("aiSave").onclick = async () => {
  $("aiPreview").innerHTML="";$("aiSave").classList.add("hidden");aiGeneratedQuestions=[];
  toast(additions.length+" AI questions added");
 };
+
+
+
+/* Offline Practice + Team Battle dashboard workflows */
+function classroomAdminHeaders(extra = {}) {
+ const key=localStorage.getItem("sc_admin_key")||"";
+ if(!key)throw new Error("पहले Settings में Cloud Admin API Key सेव करें।");
+ return {"Content-Type":"application/json","X-Admin-Key":key,...extra};
+}
+async function classroomApi(url, options = {}) {
+ const response=await fetch(url,{...options,headers:classroomAdminHeaders(options.headers||{}),cache:"no-store"});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+ return data;
+}
+function classroomEscape(value) {
+ return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function offlinePackKey(filters) {
+ return "sc-offline-pack:"+[filters.cls,filters.subject,filters.chapter].map(encodeURIComponent).join(":");
+}
+async function downloadOfflinePracticePack() {
+ const button=$("downloadOfflinePack"),status=$("offlinePackStatus");
+ const filters={cls:$("offlineClass")?.value.trim()||"",subject:$("offlineSubject")?.value.trim()||"",chapter:$("offlineChapter")?.value.trim()||""};
+ if(!filters.cls||!filters.subject||!filters.chapter){if(status)status.textContent="Class, Subject और Chapter भरना जरूरी है।";return;}
+ if(button){button.disabled=true;button.textContent="Downloading…";}
+ if(status)status.textContent="Question Bank से Practice Pack डाउनलोड हो रहा है…";
+ try{
+  const params=new URLSearchParams({...filters,count:"50"});
+  const response=await fetch("/api/guest/offline-pack?"+params.toString(),{cache:"no-store"});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||("HTTP "+response.status));
+  if(!Array.isArray(data.questions)||!data.questions.length)throw new Error("इस Chapter में कोई valid question नहीं मिला।");
+  const key=offlinePackKey(filters);
+  localStorage.setItem(key,JSON.stringify(data));
+  if(status)status.textContent="✓ "+data.questions.length+" प्रश्न इस device/browser में सेव हुए। अब Open Offline Practice दबाएँ।";
+  toast(data.questions.length+" Offline questions saved");
+ }catch(error){if(status)status.textContent="Download failed: "+error.message;toast("Offline Pack: "+error.message);}
+ finally{if(button){button.disabled=false;button.textContent="⬇ Download Offline Pack";}}
+}
+if($("downloadOfflinePack"))$("downloadOfflinePack").addEventListener("click",downloadOfflinePracticePack);
+
+let createdBattleCodes=[];
+let currentTeacherBattleId="";
+function parseBattleMembers(value){return [...new Set(String(value||"").split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean))];}
+function renderBattleCodes(codes){
+ const root=$("teamBattleList");if(!root)return;
+ if(!codes.length){root.innerHTML="";return;}
+ root.innerHTML="<h4>विद्यार्थियों के Personal Access Codes — अभी सुरक्षित कर लें</h4><p class='muted'>ये codes केवल Battle बनाते समय एक बार दिखते हैं। हर विद्यार्थी को उसका code अलग से दें।</p><div class='table-wrap'><table><thead><tr><th>Student</th><th>Team</th><th>Access Code</th></tr></thead><tbody>"+codes.map(row=>"<tr><td>"+classroomEscape(row.student_name)+"</td><td>"+classroomEscape(row.team_name)+"</td><td><code>"+classroomEscape(row.access_code)+"</code> <button type='button' class='secondary copy-battle-code' data-code='"+classroomEscape(row.access_code)+"'>Copy</button></td></tr>").join("")+"</tbody></table></div>";
+ root.querySelectorAll(".copy-battle-code").forEach(button=>button.addEventListener("click",()=>{if(navigator.clipboard?.writeText){navigator.clipboard.writeText(button.dataset.code).then(()=>toast("Access code copied")).catch(()=>toast("Copy failed"));}else toast("Code manually copy करें");}));
+}
+async function loadTeamBattleList(){
+ const root=$("teamBattleList");if(!root)return;
+ try{
+  const cls=$("battleClass")?.value||"";
+  const data=await classroomApi("/api/team-battles?class="+encodeURIComponent(cls),{headers:{}});
+  const rows=data.battles||[];
+  const html=rows.length?rows.map(b=>{
+   const id=classroomEscape(b.id),status=classroomEscape(b.status),title=classroomEscape(b.title);
+   const controls=b.status==="waiting"?"<button type='button' class='primary battle-activate' data-id='"+id+"'>▶ Start Battle</button>":b.status==="active"?"<button type='button' class='secondary battle-finish' data-id='"+id+"'>Finish Battle</button>":"";
+   return "<article class='control-card' style='margin-top:12px'><b>"+title+"</b><p class='muted'>"+classroomEscape(b.class_name)+" • Status: "+status+"</p><p>"+(b.teams||[]).map(t=>classroomEscape(t.name)+" ("+Number(t.memberCount||0)+" students)").join(" vs ")+"</p>"+controls+" <a class='secondary' href='/battle.html?battle="+encodeURIComponent(b.id)+"' target='_blank' rel='noopener'>Student Join Page</a> <button type='button' class='secondary battle-score' data-id='"+id+"'>View Score</button></article>";
+  }).join(""):"<p class='muted'>इस Class में अभी कोई Team Battle नहीं है।</p>";
+  let cards=root.querySelector(".team-battle-cards");if(!cards){cards=document.createElement("div");cards.className="team-battle-cards";root.appendChild(cards);}cards.innerHTML=html;
+  root.querySelectorAll(".battle-activate").forEach(button=>button.addEventListener("click",()=>setTeamBattleStatus(button.dataset.id,"active")));
+  root.querySelectorAll(".battle-finish").forEach(button=>button.addEventListener("click",()=>setTeamBattleStatus(button.dataset.id,"finished")));
+  root.querySelectorAll(".battle-score").forEach(button=>button.addEventListener("click",()=>showTeamBattleScore(button.dataset.id)));
+ }catch(error){root.innerHTML="<p class='muted'>Battle list load नहीं हुई: "+classroomEscape(error.message)+"</p>";}
+}
+async function setTeamBattleStatus(id,status){
+ const label=status==="active"?"Start":"Finish";
+ if(status==="active"&&!confirm("इस Battle को शुरू करें? अब विद्यार्थी अपने Access Code से Join कर पाएँगे।"))return;
+ try{await classroomApi("/api/team-battles/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status})});toast("Team Battle "+(status==="active"?"started":"finished"));await loadTeamBattleList();}
+ catch(error){toast(label+" failed: "+error.message);}
+}
+async function showTeamBattleScore(id){
+ try{
+  const data=await classroomApi("/api/team-battles/"+encodeURIComponent(id)+"/score",{headers:{}});
+  const lines=(data.teams||[]).map(row=>row.team+": "+row.points+" points ("+row.correct+" correct / "+row.answers+" answers)").join("\n");
+  alert(lines||"अभी कोई answer submit नहीं हुआ है।");
+ }catch(error){toast("Score load failed: "+error.message);}
+}
+if($("createTeamBattle"))$("createTeamBattle").addEventListener("click",async()=>{
+ const button=$("createTeamBattle"),status=$("battleStatus");
+ const teams=[
+  {name:$("teamAName")?.value.trim()||"Team A",members:parseBattleMembers($("teamAMembers")?.value)},
+  {name:$("teamBName")?.value.trim()||"Team B",members:parseBattleMembers($("teamBMembers")?.value)}
+ ];
+ const payload={title:$("battleTitle")?.value.trim()||"Class Team Battle",class_name:$("battleClass")?.value||"",teams};
+ if(teams.some(team=>!team.members.length)){if(status)status.textContent="दोनों Teams में कम-से-कम एक विद्यार्थी का नाम लिखें।";return;}
+ if(button){button.disabled=true;button.textContent="Creating…";}
+ if(status)status.textContent="Battle और personal access codes बनाए जा रहे हैं…";
+ try{
+  const data=await classroomApi("/api/team-battles",{method:"POST",body:JSON.stringify(payload)});
+  currentTeacherBattleId=data.battle?.id||"";
+  createdBattleCodes=data.memberCodes||[];
+  if(status)status.textContent="✓ Battle बन गया है और अभी Waiting में है। पहले codes विद्यार्थियों को दें, फिर Start Battle दबाएँ।";
+  renderBattleCodes(createdBattleCodes);
+  toast("Team Battle created");
+  await loadTeamBattleList();
+ }catch(error){if(status)status.textContent="Create failed: "+error.message;toast("Team Battle: "+error.message);}
+ finally{if(button){button.disabled=false;button.textContent="Create Battle";}}
+});
+if($("refreshLeaderboard"))$("refreshLeaderboard").addEventListener("click",async()=>{
+ const root=$("leaderboardList");if(root)root.textContent="Leaderboard loading…";
+ try{
+  const params=new URLSearchParams({class:$("leaderboardClass")?.value||"",period:$("leaderboardPeriod")?.value||"all"});
+  const data=await classroomApi("/api/gamification/leaderboard?"+params.toString(),{headers:{}});
+  const rows=data.leaderboard||[];
+  if(root)root.innerHTML=rows.length?"<div class='table-wrap'><table><thead><tr><th>#</th><th>Student</th><th>Class</th><th>Points</th><th>Accuracy</th></tr></thead><tbody>"+rows.map((r,i)=>"<tr><td>"+(i+1)+"</td><td>"+classroomEscape(r.student_name)+"</td><td>"+classroomEscape(r.class_name)+"</td><td>"+r.points+"</td><td>"+r.accuracy+"%</td></tr>").join("")+"</tbody></table></div>":"<p class='muted'>अभी कोई points उपलब्ध नहीं हैं। Quiz या Team Battle के बाद यहाँ दिखेंगे।</p>";
+ }catch(error){if(root)root.textContent="Leaderboard load failed: "+error.message;}
+});
+if($("leaderboardClass"))$("leaderboardClass").addEventListener("change",()=>{if($("refreshLeaderboard"))$("refreshLeaderboard").click();});
+if($("leaderboardPeriod"))$("leaderboardPeriod").addEventListener("change",()=>{if($("refreshLeaderboard"))$("refreshLeaderboard").click();});
+if($("battleClass"))$("battleClass").addEventListener("change",loadTeamBattleList);
+if($("badgeStudentName"))$("badgeStudentName").addEventListener("change",async()=>{
+ const name=$("badgeStudentName").value.trim(),cls=$("battleClass")?.value||"";
+ const root=$("studentBadges");if(!root||!name)return;
+ try{
+  const params=new URLSearchParams({studentName:name,class:cls});
+  const data=await classroomApi("/api/gamification/badges?"+params.toString(),{headers:{}});
+  root.textContent=(data.badges||[]).map(b=>b.name).join(" • ")||"अभी कोई badge नहीं मिला।";
+ }catch(error){root.textContent="Badges load failed: "+error.message;}
+});
+if($("teamBattleList"))loadTeamBattleList();
