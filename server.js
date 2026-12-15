@@ -69,7 +69,15 @@ function guestRateLimit(scope, limit, windowMs) {
     entry.count += 1;
     guestRateLimits.set(key, entry);
     if (guestRateLimits.size > 5000) {
-      for (const [storedKey, stored] of guestRateLimits) if (stored.resetAt <= now) guestRateLimits.delete(storedKey);
+      for (const [storedKey, stored] of guestRateLimits) {
+        if (stored.resetAt <= now) guestRateLimits.delete(storedKey);
+      }
+      // Bound memory even when a burst contains many distinct active IPs.
+      while (guestRateLimits.size > 5000) {
+        const oldestKey = guestRateLimits.keys().next().value;
+        if (oldestKey === undefined) break;
+        guestRateLimits.delete(oldestKey);
+      }
     }
     if (entry.count > limit) {
       res.set("Retry-After", String(Math.max(1, Math.ceil((entry.resetAt - now) / 1000))));
@@ -392,6 +400,9 @@ app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
     if(!member || !safeEqual(member.code_hash,submittedHash)) return res.status(403).json({error:"Student name या access code गलत है।"});
     const question=(await db.getQuestions()).find(item=>String(item.id)===questionId);
     if (!question) return res.status(404).json({error:"Question नहीं मिला।"});
+    if (!gamification.isQuestionInBattleClass(battle, question)) {
+      return res.status(403).json({error:"यह प्रश्न इस Team Battle की कक्षा का नहीं है।"});
+    }
     const isCorrect=selected===Number(question.answer);
     let answer=await db.addTeamBattleAnswer({
       battle_id:battle.id,question_id:questionId,student_name:studentName,
