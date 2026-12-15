@@ -404,6 +404,7 @@ app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
     const studentName=String(req.body?.studentName||"").trim().slice(0,60);
     const accessCode=String(req.body?.accessCode||"").trim().toUpperCase();
     const questionId=String(req.body?.questionId||"").slice(0,100);
+    const attempt=guestQuiz.getAttempt(String(req.body?.attemptId||""));
     const rawSelected=req.body?.selectedOption;
     const selected=typeof rawSelected==="number" ? rawSelected
       : typeof rawSelected==="string" && /^[0-3]$/.test(rawSelected) ? Number(rawSelected) : NaN;
@@ -411,9 +412,15 @@ app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
     const member=await db.getTeamBattleMemberCode(battle.id,studentName);
     const submittedHash=crypto.createHash("sha256").update(accessCode).digest("hex");
     if(!member || !safeEqual(member.code_hash,submittedHash)) return res.status(403).json({error:"Student name या access code गलत है।"});
+    if (!attempt || attempt.mode !== "exam" || attempt.filters.cls !== battle.class_name ||
+        !attempt.questions.some(item=>String(item.id)===questionId)) {
+      return res.status(403).json({error:"यह सवाल आपके موجودہ Battle quiz کا حصہ نہیں ہے۔"});
+    }
     const question=(await db.getQuestions()).find(item=>String(item.id)===questionId);
     if (!question) return res.status(404).json({error:"Question नहीं मिला।"});
-    if (!gamification.isQuestionInBattleClass(battle, question)) {
+    if (!gamification.isQuestionInBattleClass(battle, question) ||
+        String(question.subject||"")!==attempt.filters.subject ||
+        String(question.chapter||"")!==attempt.filters.chapter) {
       return res.status(403).json({error:"यह प्रश्न इस Team Battle की कक्षा का नहीं है।"});
     }
     const isCorrect=selected===Number(question.answer);

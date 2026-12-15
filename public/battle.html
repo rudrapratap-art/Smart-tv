@@ -1,1 +1,52 @@
-<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#173b79"><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/style.css"><title>Team Battle • Smart Classroom</title></head><body><main><div class="section-head"><div><span class="eyebrow">TEAM BATTLE</span><h2>⚔️ Classroom Battle</h2><p>अपना नाम और विषय चुनें, फिर अपनी Team के लिए जवाब दें।</p></div><a class="secondary" href="/">← Dashboard</a></div><div class="control-card"><label>Student Name<input id="battleStudent" placeholder="अपना पूरा नाम"></label><label>Personal Access Code<input id="battleAccessCode" type="password" maxlength="16" autocomplete="off" placeholder="Teacher से मिला 16-character code"></label><label>Class<select id="battleClass"><option>Class 6</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option></select></label><label>Subject<input id="battleSubject" value="Science"></label><label>Chapter<input id="battleChapter" placeholder="Chapter name"></label><button class="primary" id="battleJoin">Join Active Battle</button><p class="muted" id="battleMessage">Teacher के Start करने के बाद Battle join करें।</p></div><div id="battlePlay" class="control-card hidden"><div class="live-head"><span id="battleTeamName"></span><span id="battleQuestionCount"></span></div><h3 id="battleQuestion"></h3><div id="battleOptions" class="offline-options"></div><p id="battleFeedback" class="muted"></p><button class="primary" id="battleNext" disabled>Next Question</button></div><div id="battleFinal" class="control-card hidden"></div></main><script src="/battle.js"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script></body></html>
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102b57">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+  <title>Team Battle • Smart Classroom</title>
+</head>
+<body class="battle-page">
+<main class="battle-shell">
+  <header class="battle-header">
+    <a class="battle-brand" href="/"><span class="battle-logo">SC</span><span><b>SMART CLASSROOM</b><small>TEAM BATTLE ARENA</small></span></a>
+    <a class="battle-back" href="/">Dashboard</a>
+  </header>
+
+  <section class="battle-hero">
+    <div><span class="battle-kicker">PLAY • LEARN • WIN TOGETHER</span><h1>Team <em>Battle</em></h1><p>अपनी टीम के लिए सही जवाब दें और points जीतें।</p></div>
+    <div class="battle-hero-icon" aria-hidden="true">⚔️</div>
+  </section>
+
+  <section id="battleJoinCard" class="battle-card">
+    <div class="battle-card-head"><div><span class="battle-step">01 / JOIN</span><h2>Battle में शामिल हों</h2><p>Teacher से मिला Personal Access Code इस्तेमाल करें।</p></div><span class="battle-lock">🔐 Secure Join</span></div>
+    <div id="battleNotice" class="battle-notice" role="status" aria-live="polite">Active Battle खोज रहे हैं…</div>
+    <div class="battle-form">
+      <label class="battle-field"><span>आपका नाम</span><input id="battleStudent" autocomplete="name" maxlength="60" placeholder="जैसे Aman"></label>
+      <label class="battle-field"><span>Personal Access Code</span><input id="battleAccessCode" type="password" maxlength="16" autocomplete="one-time-code" placeholder="16-character code"></label>
+      <label class="battle-field" id="battleClassWrap"><span>Class</span><select id="battleClass"><option value="">Class चुनें</option><option>Class 6</option><option>Class 7</option><option>Class 8</option><option>Class 9</option><option>Class 10</option></select></label>
+      <label class="battle-field" id="battleSelectWrap"><span>Active Battle</span><select id="battleSelect"><option value="">पहले Class चुनें</option></select></label>
+      <label class="battle-field"><span>Subject</span><select id="battleSubject" disabled><option value="">Subject चुनें</option></select></label>
+      <label class="battle-field"><span>Chapter</span><select id="battleChapter" disabled><option value="">Chapter चुनें</option></select></label>
+    </div>
+    <div class="battle-join-row"><span class="battle-hint">एक बार Join होने के बाद आपका Team तय हो जाएगा।</span><button class="battle-join-btn" id="battleJoin">Join Battle <span>→</span></button></div>
+  </section>
+
+  <section id="battlePlay" class="battle-card battle-play hidden">
+    <div class="battle-play-top"><div><span class="battle-step">LIVE BATTLE</span><h2 id="battleTeamName">Your Team</h2></div><span class="battle-live"><i></i> LIVE</span></div>
+    <div class="battle-progress-meta"><span id="battleQuestionCount">Question 1</span><span id="battleProgressText">0%</span></div>
+    <div class="battle-progress"><i id="battleProgressBar"></i></div>
+    <div class="battle-question"><span>QUESTION</span><h3 id="battleQuestion"></h3></div>
+    <div id="battleOptions" class="battle-answer-list"></div>
+    <div id="battleFeedback" class="battle-feedback" role="status" aria-live="polite"></div>
+    <button class="battle-next-btn" id="battleNext" disabled>Next Question <span>→</span></button>
+  </section>
+
+  <section id="battleFinal" class="battle-card battle-finish hidden"><div class="battle-finish-icon">🏆</div><span class="battle-step">BATTLE COMPLETED</span><h2>बहुत अच्छा खेला!</h2><p>आपके सभी सवाल पूरे हो गए। Teacher से Team Scoreboard देखें।</p><a href="/" class="battle-join-btn">Back to Classroom</a></section>
+  <footer class="battle-footer">Smart Classroom • Learn better, together.</footer>
+</main>
+<script src="/battle.js"></script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script>
+</body></html>
