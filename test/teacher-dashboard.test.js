@@ -36,3 +36,18 @@ test("bulk student names are trimmed, deduplicated and capped", () => {
   assert.deepEqual(normalizeStudentNames([" A  Kumar ", "A Kumar", "", "Bo"]), ["A Kumar", "Bo"]);
   assert.throws(() => normalizeStudentNames(new Array(301).fill("Student")), /300/);
 });
+
+test("attendance rejects duplicate student IDs in one batch", () => {
+  const id="123e4567-e89b-12d3-a456-426614174000";
+  assert.throws(()=>normalizeAttendanceInput({date:"2026-12-14",records:[
+    {student_id:id,status:"present"},{student_id:id,status:"absent"}
+  ]}),/दो बार/);
+});
+
+test("attendance report month must be a real calendar month", () => {
+  const {isValidMonth}=require("../lib/teacher-dashboard");
+  assert.equal(isValidMonth("2026-12"),true);
+  assert.equal(isValidMonth("2026-13"),false);
+  assert.equal(isValidMonth("2026-00"),false);
+  assert.equal(isValidMonth("2026-1"),false);
+});
