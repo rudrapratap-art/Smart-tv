@@ -386,7 +386,7 @@ app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
     const accessCode=String(req.body?.accessCode||"").trim().toUpperCase();
     const questionId=String(req.body?.questionId||"").slice(0,100);
     const selected=Number(req.body?.selectedOption);
-    if (!studentName || !/^[A-F0-9]{8}$/.test(accessCode) || !questionId || !Number.isInteger(selected) || selected<0 || selected>3) return res.status(400).json({error:"Student, access code, question और answer जरूरी हैं।"});
+    if (!studentName || !/^[A-F0-9]{16}$/.test(accessCode) || !questionId || !Number.isInteger(selected) || selected<0 || selected>3) return res.status(400).json({error:"Student, access code, question और answer जरूरी हैं।"});
     const member=await db.getTeamBattleMemberCode(battle.id,studentName);
     const submittedHash=crypto.createHash("sha256").update(accessCode).digest("hex");
     if(!member || !safeEqual(member.code_hash,submittedHash)) return res.status(403).json({error:"Student name या access code गलत है।"});
