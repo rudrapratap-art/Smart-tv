@@ -73,6 +73,9 @@ The existing V3 question bank is stored in each browser's localStorage. This int
 ### Telegram live quiz setup
 1. Add the bot to the class Telegram group and make it an administrator (allow it to send messages).
 2. An authorized teacher selects the class/subject/chapter in the bot, then sends `/quiz` in the class group.
-3. Students tap one of the four inline options. The first answer per Telegram account is recorded; repeat taps are rejected.
+3. Students tap one of the four inline options. The first answer per Teleg ram account is recorded; repeat taps are rejected.
 4. The teacher sends `/quizstop` in the same group to close the quiz and see response totals and the correct option.
 5. Quiz sessions and responses are stored in Supabase. The correct answer is not shown to students when they submit.
+
+
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/rudrapratap-art/smart-tv?utm_source=readme&utm_medium=badge)
