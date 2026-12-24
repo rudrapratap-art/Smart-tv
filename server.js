@@ -438,7 +438,7 @@ app.post("/api/team-battles/join-room", guestCheckLimit, async (req,res) => {
     }
     const roster=await db.getTeamBattleMembers(battle.id);
     res.set("Cache-Control","no-store");
-    res.json({ok:true,battle:{id:battle.id,title:battle.title,class_name:battle.class_name,status:battle.status,subject:teams[0].room_subject,chapter:teams[0].room_chapter},
+    res.json({ok:true,studentName:existing?.student_name||studentName,battle:{id:battle.id,title:battle.title,class_name:battle.class_name,status:battle.status,subject:teams[0].room_subject,chapter:teams[0].room_chapter},
       team:{name:teamName},teams:teams.map(team=>({name:team.name,members:roster.filter(m=>m.team_name===team.name).map(m=>m.student_name)}))});
   } catch(error) { console.error("Team Battle room join:",error.message); res.status(500).json({error:"Room join नहीं हो सका।"}); }
 });
