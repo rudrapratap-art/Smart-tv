@@ -18,16 +18,17 @@ test("Students can choose a team only before quiz starts",()=>{
  assert.match(html,/data-team="Team A"/);
  assert.match(html,/data-team="Team B"/);
 });
-test("Waiting lobby polls room state and launches exam only after teacher starts",()=>{
+test("Waiting lobby polls room state and launches the shared exam after teacher starts",()=>{
  assert.match(client,/room-status/);
  assert.match(client,/setInterval\(refreshLobby,2500\)/);
  assert.match(client,/data\.status==="active"/);
- assert.match(client,/count:"20",mode:"exam"/);
+ assert.match(client,/\/api\/team-battles\/.+\/questions\?/);
  assert.match(html,/id="battleLobby"/);
 });
-test("Teacher can see student roster and starts only a populated waiting room",()=>{
+test("Teacher sees roster and starts only a populated waiting room with a locked question set",()=>{
  assert.match(server,/app\.get\("\/api\/team-battles\/:id\/room", requireAdmin/);
  assert.match(server,/कम-से-कम एक विद्यार्थी/);
+ assert.match(server,/room_question_ids:selected\.questions\.map/);
  assert.match(dashboard,/\/room"/);
  assert.match(dashboard,/setInterval\(\(\)=>\{if\(!document\.hidden\)loadTeamBattleList\(\);\},5000\)/);
 });
