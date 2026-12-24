@@ -8,13 +8,13 @@ const dashboard=fs.readFileSync(path.join(__dirname,"../public/index.html"),"utf
 
 test("Offline Practice dashboard downloads a selected pack from the guest endpoint",()=>{
  assert.match(dashboard,/id="downloadOfflinePack"/);
- assert.match(app,/addEventListener\\("click",downloadOfflinePracticePack\\)/);
- assert.match(app,/\\/api\\/guest\\/offline-pack\\?/);
- assert.match(app,/localStorage\\.setItem\\(key,JSON\\.stringify\\(data)\\)/);
+ assert.match(app,/addEventListener\("click",downloadOfflinePracticePack\)/);
+ assert.match(app,/\/api\/guest\/offline-pack\?/);
+ assert.match(app,/localStorage\.setItem\(key,JSON\.stringify\(data\)\)/);
  assert.match(offline,/sc-offline-pack:/);
 });
 test("Offline Practice requires class, subject and chapter before downloading",()=>{
- assert.match(app,/if\\(!filters\\.cls\\|\\|!filters\\.subject\\|\\|!filters\\.chapter\\)/);
+ assert.match(app,/if\(!filters\.cls\|\|!filters\.subject\|\|!filters\.chapter\)/);
  assert.match(app,/count:"50"/);
 });
 test("Teacher creates a password-protected Quiz Room and chooses the test chapter",()=>{
@@ -29,7 +29,7 @@ test("Teacher creates a password-protected Quiz Room and chooses the test chapte
 test("Teacher can start and finish a Quiz Room and share the student room page",()=>{
  assert.ok(app.includes('setTeamBattleStatus(button.dataset.id,"active")'));
  assert.ok(app.includes('setTeamBattleStatus(button.dataset.id,"finished")'));
- assert.ok(app.includes("method:\\"PATCH\\""));
+ assert.ok(app.includes("method:\"PATCH\""));
  assert.ok(app.includes("href='/battle.html'"));
 });
 test("Quiz Room instructions tell students to use only the shared password",()=>{
@@ -39,12 +39,12 @@ test("Quiz Room instructions tell students to use only the shared password",()=>
  assert.ok(dashboard.includes("Chapter"));
 });
 test("Leaderboard refresh loads the selected class and period",()=>{
- assert.match(app,/\\/api\\/gamification\\/leaderboard\\?/);
+ assert.match(app,/\/api\/gamification\/leaderboard\?/);
  assert.match(app,/leaderboardPeriod/);
 });
 test("Service worker shell cache is versioned so updated offline assets replace stale cached files",()=>{
  const worker=fs.readFileSync(path.join(__dirname,"../public/sw.js"),"utf8");
  assert.match(worker,/smart-classroom-shell-v4/);
- assert.match(worker,/"\\/offline.html"/);
- assert.match(worker,/"\\/offline.js"/);
+ assert.match(worker,/"\/offline.html"/);
+ assert.match(worker,/"\/offline.js"/);
 });
