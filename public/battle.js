@@ -55,7 +55,7 @@
     const joined=await api("/api/team-battles/join-room",{
       method:"POST",body:JSON.stringify({studentName:state.studentName,class_name:state.className,roomPassword:state.roomPassword})
     });
-    state.battle=joined.battle;state.teamName=joined.team?.name||"";
+    state.studentName=joined.studentName||state.studentName;state.battle=joined.battle;state.teamName=joined.team?.name||"";
     $("battleJoinCard").classList.add("hidden");$("battleLobby").classList.remove("hidden");
     $("lobbyTitle").textContent=state.battle.title||"Quiz Room";
     $("lobbyMeta").textContent=state.className+" • "+state.battle.subject+" • "+state.battle.chapter;
@@ -76,8 +76,8 @@
   async function startQuiz() {
     if(state.starting)return;state.starting=true;
     try{
-      const params=new URLSearchParams({cls:state.className,subject:state.battle.subject,chapter:state.battle.chapter,count:"20",mode:"exam"});
-      const quiz=await api("/api/guest/questions?"+params);
+      const params=new URLSearchParams({roomPassword:state.roomPassword});
+      const quiz=await api("/api/team-battles/"+encodeURIComponent(state.battle.id)+"/questions?"+params);
       state.questions=quiz.questions||[];state.attemptId=quiz.attemptId;
       if(!state.questions.length)throw new Error("इस Test में प्रश्न उपलब्ध नहीं हैं। Teacher से संपर्क करें।");
       state.index=0;
