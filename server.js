@@ -385,9 +385,19 @@ app.get("/api/team-battles", guestReadLimit, async (req,res) => {
 });
 app.patch("/api/team-battles/:id", requireAdmin, async (req,res) => {
   try {
-    const status=String(req.body?.status||"");
+    const id=String(req.params.id).slice(0,50),status=String(req.body?.status||"");
     if (!["active","finished","cancelled"].includes(status)) return res.status(400).json({error:"Battle status मान्य नहीं है।"});
-    const battle=await db.updateTeamBattle(String(req.params.id).slice(0,50),{status,finished_at:status==="finished"?new Date().toISOString():null});
+    const current=await db.getTeamBattle(id);
+    if(!current) return res.status(404).json({error:"Battle नहीं मिला।"});
+    if(status==="active") {
+      if(current.status!=="waiting") return res.status(409).json({error:"केवल Waiting Room को Start किया जा सकता है।"});
+      if(current.teams?.[0]?.room_password_hash) {
+        const members=await db.getTeamBattleMembers(id);
+        if(!members.length) return res.status(409).json({error:"पहले कम-से-कम एक विद्यार्थी को Waiting Room में Join करने दें।"});
+      }
+    }
+    if(status==="finished" && current.status!=="active") return res.status(409).json({error:"केवल active Quiz Room को Finish किया जा सकता है।"});
+    const battle=await db.updateTeamBattle(id,{status,finished_at:status==="finished"?new Date().toISOString():null});
     if (!battle) return res.status(404).json({error:"Battle नहीं मिला।"});
     res.json({ok:true,battle});
   } catch(error) { res.status(500).json({error:"Battle update नहीं हो सका।"}); }
