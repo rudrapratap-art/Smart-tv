@@ -660,10 +660,17 @@ async function loadTeamBattleList(){
   const cls=$("battleClass")?.value||"";
   const data=await classroomApi("/api/team-battles?class="+encodeURIComponent(cls),{headers:{}});
   const rows=data.battles||[];
+  const details=await Promise.all(rows.filter(b=>b.room_mode).map(async b=>{
+   try{const result=await classroomApi("/api/team-battles/"+encodeURIComponent(b.id)+"/room",{headers:{}});return [b.id,result.battle];}
+   catch{return [b.id,null];}
+  }));
+  const rosterById=new Map(details);
   const html=rows.length?rows.map(b=>{
-   const id=classroomEscape(b.id),status=classroomEscape(b.status),title=classroomEscape(b.title);
-   const controls=b.status==="waiting"?"<button type='button' class='primary battle-activate' data-id='"+id+"'>▶ Start Room</button>":b.status==="active"?"<button type='button' class='secondary battle-finish' data-id='"+id+"'>Finish Room</button>":"";
-   return "<article class='control-card room-list-card' style='margin-top:12px'><div><b>"+title+"</b><span class='room-status "+status+"'>"+status.toUpperCase()+"</span></div><p class='muted'>"+classroomEscape(b.class_name)+" • "+classroomEscape(b.subject||"")+" • "+classroomEscape(b.chapter||"")+"</p><p>"+(b.teams||[]).map(t=>classroomEscape(t.name)).join(" vs ")+"</p>"+controls+" <a class='secondary' href='/battle.html' target='_blank' rel='noopener'>Student Room Page ↗</a> <button type='button' class='secondary battle-score' data-id='"+id+"'>View Score</button></article>";
+   const id=classroomEscape(b.id),status=classroomEscape(b.status),title=classroomEscape(b.title),room=rosterById.get(b.id);
+   const controls=b.status==="waiting"?"<button type='button' class='primary battle-activate' data-id='"+id+"'>▶ Start Quiz</button>":b.status==="active"?"<button type='button' class='secondary battle-finish' data-id='"+id+"'>Finish Room</button>":"";
+   const teams=room?.teams||[];
+   const teamHtml=teams.length?"<div class='room-roster-grid teacher-room-roster'>"+teams.map(t=>"<div><b>"+classroomEscape(t.name)+" ("+(t.members||[]).length+")</b><ul>"+((t.members||[]).map(n=>"<li>"+classroomEscape(n)+"</li>").join(""))||"<li>अभी कोई विद्यार्थी नहीं</li>")+"</ul></div>").join("")+"</div>":"<p class='muted'>Roster load करने के लिए Refresh दबाएँ।</p>";
+   return "<article class='control-card room-list-card' style='margin-top:12px'><div><b>"+title+"</b><span class='room-status "+status+"'>"+status.toUpperCase()+"</span></div><p class='muted'>"+classroomEscape(b.class_name)+" • "+classroomEscape(b.subject||"")+" • "+classroomEscape(b.chapter||"")+"</p>"+teamHtml+"<p class='muted'>कुल विद्यार्थी: "+teams.reduce((n,t)=>n+(t.members||[]).length,0)+"</p>"+controls+" <a class='secondary' href='/battle.html' target='_blank' rel='noopener'>Student Room Page ↗</a> <button type='button' class='secondary battle-score' data-id='"+id+"'>View Score</button></article>";
   }).join(""):"<p class='muted'>इस Class में अभी कोई Quiz Room नहीं है।</p>";
   let cards=root.querySelector(".team-battle-cards");if(!cards){cards=document.createElement("div");cards.className="team-battle-cards";root.appendChild(cards);}cards.innerHTML=html;
   root.querySelectorAll(".battle-activate").forEach(button=>button.addEventListener("click",()=>setTeamBattleStatus(button.dataset.id,"active")));
@@ -673,7 +680,7 @@ async function loadTeamBattleList(){
 }
 async function setTeamBattleStatus(id,status){
  const label=status==="active"?"Start":"Finish";
- if(status==="active"&&!confirm("इस Quiz Room को शुरू करें? अब विद्यार्थी Class और Room Password से Join कर सकेंगे।"))return;
+ if(status==="active"&&!confirm("Quiz अभी शुरू करें? सभी joined students और उनकी teams lock हो जाएँगी। इसके बाद नए students join नहीं कर सकेंगे।"))return;
  try{await classroomApi("/api/team-battles/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status})});toast("Quiz Room "+(status==="active"?"started":"finished"));await loadTeamBattleList();}
  catch(error){toast(label+" failed: "+error.message);}
 }
