@@ -397,7 +397,14 @@ app.patch("/api/team-battles/:id", requireAdmin, async (req,res) => {
       }
     }
     if(status==="finished" && current.status!=="active") return res.status(409).json({error:"केवल active Quiz Room को Finish किया जा सकता है।"});
-    const battle=await db.updateTeamBattle(id,{status,finished_at:status==="finished"?new Date().toISOString():null});
+    let changes={status,finished_at:status==="finished"?new Date().toISOString():null};
+    if(status==="active" && current.teams?.[0]?.room_password_hash) {
+      const settings=current.teams[0],allQuestions=await db.getQuestions();
+      const selected=guestQuiz.selectQuestions(allQuestions,{cls:current.class_name,subject:settings.room_subject,chapter:settings.room_chapter},20);
+      if(!selected.questions.length) return res.status(409).json({error:"इस Chapter में Quiz के लिए कोई valid प्रश्न उपलब्ध नहीं है।"});
+      changes.teams=current.teams.map((team,index)=>index===0?{...team,room_question_ids:selected.questions.map(q=>String(q.id))}:team);
+    }
+    const battle=await db.updateTeamBattle(id,changes);
     if (!battle) return res.status(404).json({error:"Battle नहीं मिला।"});
     res.json({ok:true,battle});
   } catch(error) { res.status(500).json({error:"Battle update नहीं हो सका।"}); }
@@ -488,6 +495,23 @@ app.post("/api/team-battles/:id/join", guestCheckLimit, async (req,res) => {
     res.set("Cache-Control","no-store");
     res.json({ok:true,battle:{id:battle.id,title:battle.title,class_name:battle.class_name},team:{name:member.team_name}});
   } catch(error) { res.status(500).json({error:"Battle join नहीं हो सका।"}); }
+});
+app.get("/api/team-battles/:id/questions", guestCheckLimit, async (req,res) => {
+  try {
+    const id=String(req.params.id).slice(0,50),password=String(req.query.roomPassword||"").trim();
+    const battle=await db.getTeamBattle(id),settings=battle?.teams?.[0]||{};
+    const hash=crypto.createHash("sha256").update(password).digest("hex");
+    if(!battle || battle.status!=="active" || !settings.room_password_hash || !safeEqual(settings.room_password_hash,hash)) return res.status(403).json({error:"Active Quiz Room या password नहीं मिला।"});
+    const ids=Array.isArray(settings.room_question_ids)?settings.room_question_ids.map(String):[];
+    if(!ids.length) return res.status(409).json({error:"इस Room के लिए shared question set तैयार नहीं है।"});
+    const byId=new Map((await db.getQuestions()).map(q=>[String(q.id),q]));
+    const questions=ids.map(id=>byId.get(id)).filter(q=>q && String(q.cls)===String(battle.class_name) && String(q.subject)===String(settings.room_subject) && String(q.chapter)===String(settings.room_chapter));
+    if(questions.length!==ids.length) return res.status(409).json({error:"Quiz के कुछ प्रश्न अब उपलब्ध नहीं हैं। Teacher से Room दोबारा बनाएँ।"});
+    const filters={cls:battle.class_name,subject:settings.room_subject,chapter:settings.room_chapter};
+    const attemptId=guestQuiz.createAttempt(questions,filters,"exam");
+    res.set("Cache-Control","no-store");
+    res.json({attemptId,mode:"exam",questions:questions.map(guestQuiz.toPublicQuestion),selectedCount:questions.length});
+  } catch(error) { console.error("Team Battle shared questions:",error.message);res.status(500).json({error:"Quiz questions load नहीं हो सके।"}); }
 });
 app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
   try {
