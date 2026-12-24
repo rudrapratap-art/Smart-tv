@@ -738,4 +738,4 @@ if($("badgeStudentName"))$("badgeStudentName").addEventListener("change",async()
   root.textContent=(data.badges||[]).map(b=>b.name).join(" • ")||"अभी कोई badge नहीं मिला।";
  }catch(error){root.textContent="Badges load failed: "+error.message;}
 });
-if($("teamBattleList"))loadTeamBattleList();
+if($("teamBattleList")){loadTeamBattleList();setInterval(()=>{if(!document.hidden)loadTeamBattleList();},5000);}
