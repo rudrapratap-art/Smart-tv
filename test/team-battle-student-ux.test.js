@@ -15,12 +15,13 @@ test("Student room entry asks only for name, class and room password",()=>{
  assert.match(css,/room-entry-form/);
  assert.match(css,/@media/);
 });
-test("Student joins by room password and receives teacher-selected subject and chapter",()=>{
+test("Student joins the waiting room and gets the teacher-selected chapter",()=>{
  assert.ok(js.includes("/api/team-battles/join-room"));
  assert.ok(js.includes("roomPassword:state.roomPassword"));
  assert.ok(js.includes("state.battle.subject"));
  assert.ok(js.includes("state.battle.chapter"));
- assert.ok(js.includes('count:"20",mode:"exam"'));
+ assert.ok(js.includes("/questions?"));
+ assert.ok(server.includes("room_question_ids"));
 });
 test("Student answer is tied to room password, exam attempt and teacher-selected chapter",()=>{
  assert.ok(js.includes("roomPassword:state.roomPassword"));
