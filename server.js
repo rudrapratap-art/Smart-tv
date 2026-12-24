@@ -385,9 +385,26 @@ app.get("/api/team-battles", guestReadLimit, async (req,res) => {
 });
 app.patch("/api/team-battles/:id", requireAdmin, async (req,res) => {
   try {
-    const status=String(req.body?.status||"");
+    const id=String(req.params.id).slice(0,50),status=String(req.body?.status||"");
     if (!["active","finished","cancelled"].includes(status)) return res.status(400).json({error:"Battle status मान्य नहीं है।"});
-    const battle=await db.updateTeamBattle(String(req.params.id).slice(0,50),{status,finished_at:status==="finished"?new Date().toISOString():null});
+    const current=await db.getTeamBattle(id);
+    if(!current) return res.status(404).json({error:"Battle नहीं मिला।"});
+    if(status==="active") {
+      if(current.status!=="waiting") return res.status(409).json({error:"केवल Waiting Room को Start किया जा सकता है।"});
+      if(current.teams?.[0]?.room_password_hash) {
+        const members=await db.getTeamBattleMembers(id);
+        if(!members.length) return res.status(409).json({error:"पहले कम-से-कम एक विद्यार्थी को Waiting Room में Join करने दें।"});
+      }
+    }
+    if(status==="finished" && current.status!=="active") return res.status(409).json({error:"केवल active Quiz Room को Finish किया जा सकता है।"});
+    let changes={status,finished_at:status==="finished"?new Date().toISOString():null};
+    if(status==="active" && current.teams?.[0]?.room_password_hash) {
+      const settings=current.teams[0],allQuestions=await db.getQuestions();
+      const selected=guestQuiz.selectQuestions(allQuestions,{cls:current.class_name,subject:settings.room_subject,chapter:settings.room_chapter},20);
+      if(!selected.questions.length) return res.status(409).json({error:"इस Chapter में Quiz के लिए कोई valid प्रश्न उपलब्ध नहीं है।"});
+      changes.teams=current.teams.map((team,index)=>index===0?{...team,room_question_ids:selected.questions.map(q=>String(q.id))}:team);
+    }
+    const battle=await db.updateTeamBattle(id,changes);
     if (!battle) return res.status(404).json({error:"Battle नहीं मिला।"});
     res.json({ok:true,battle});
   } catch(error) { res.status(500).json({error:"Battle update नहीं हो सका।"}); }
@@ -397,22 +414,73 @@ app.post("/api/team-battles/join-room", guestCheckLimit, async (req,res) => {
     const studentName=String(req.body?.studentName||"").trim().slice(0,60);
     const className=String(req.body?.class_name||"").trim().slice(0,40);
     const password=String(req.body?.roomPassword||"").trim();
+    const requestedTeam=String(req.body?.teamName||"").trim();
     if(!studentName || !className || password.length<4 || password.length>40) return res.status(400).json({error:"Student name, Class और room password जरूरी हैं।"});
     const passwordHash=crypto.createHash("sha256").update(password).digest("hex");
     const rooms=await db.listTeamBattles(className);
-    const battle=(rooms||[]).find(item=>item.status==="active" &&
+    const battle=(rooms||[]).find(item=>["waiting","active"].includes(item.status) &&
       item.teams?.[0]?.room_password_hash && safeEqual(item.teams[0].room_password_hash,passwordHash));
-    if(!battle) return res.status(403).json({error:"Room नहीं मिला। Class और password जाँचें या Teacher से room Start करवाएँ।"});
-    const existing=await db.getTeamBattleMemberCode(battle.id,studentName);
+    if(!battle) return res.status(403).json({error:"Room नहीं मिला। Class और password जाँचें या Teacher से संपर्क करें।"});
     const teams=(battle.teams||[]).filter(team=>team?.name);
     if(!teams.length) return res.status(409).json({error:"Room में Team सेट नहीं हैं।"});
-    const teamIndex=crypto.createHash("sha256").update(studentName.toLocaleLowerCase()).digest()[0] % teams.length;
-    const team=teams[teamIndex];
-    if(existing && (!safeEqual(existing.code_hash,passwordHash) || existing.team_name!==team.name)) return res.status(403).json({error:"इस नाम से पहले अलग credentials के साथ Join किया गया है।"});
-    if(!existing) await db.saveTeamBattleMemberCodes([{battle_id:battle.id,student_name:studentName,team_name:team.name,code_hash:passwordHash}]);
+    const members=await db.getTeamBattleMembers(battle.id);
+    const existing=members.find(row=>String(row.student_name).trim().toLocaleLowerCase()===studentName.toLocaleLowerCase());
+    if(!existing && battle.status!=="waiting") return res.status(409).json({error:"Quiz शुरू हो चुका है। अब नए विद्यार्थी Join नहीं कर सकते।"});
+    let teamName=existing?.team_name||requestedTeam;
+    if(existing && requestedTeam && requestedTeam!==existing.team_name && battle.status==="waiting") teamName=requestedTeam;
+    if(!teamName) {
+      const counts=teams.map(team=>({name:team.name,count:members.filter(m=>m.team_name===team.name).length}));
+      counts.sort((a,b)=>a.count-b.count);teamName=counts[0].name;
+    }
+    if(!teams.some(team=>team.name===teamName)) return res.status(400).json({error:"Team A या Team B में से एक चुनें।"});
+    if(battle.status==="waiting" && (!existing || existing.team_name!==teamName)) {
+      await db.saveTeamBattleMemberCodes([{battle_id:battle.id,student_name:studentName,team_name:teamName,code_hash:passwordHash}]);
+    }
+    const roster=await db.getTeamBattleMembers(battle.id);
     res.set("Cache-Control","no-store");
-    res.json({ok:true,battle:{id:battle.id,title:battle.title,class_name:battle.class_name,subject:teams[0].room_subject,chapter:teams[0].room_chapter},team:{name:team.name}});
+    res.json({ok:true,studentName:existing?.student_name||studentName,battle:{id:battle.id,title:battle.title,class_name:battle.class_name,status:battle.status,subject:teams[0].room_subject,chapter:teams[0].room_chapter},
+      team:{name:teamName},teams:teams.map(team=>({name:team.name,members:roster.filter(m=>m.team_name===team.name).map(m=>m.student_name)}))});
   } catch(error) { console.error("Team Battle room join:",error.message); res.status(500).json({error:"Room join नहीं हो सका।"}); }
+});
+app.get("/api/team-battles/:id/room-status", guestReadLimit, async (req,res) => {
+  try {
+    const id=String(req.params.id).slice(0,50),name=String(req.query.studentName||"").trim().slice(0,60);
+    const password=String(req.query.roomPassword||"").trim();
+    const battle=await db.getTeamBattle(id);
+    const hash=crypto.createHash("sha256").update(password).digest("hex");
+    if(!battle?.teams?.[0]?.room_password_hash || !safeEqual(battle.teams[0].room_password_hash,hash)) return res.status(403).json({error:"Room password गलत है।"});
+    const members=await db.getTeamBattleMembers(id);
+    const mine=members.find(row=>String(row.student_name).trim().toLocaleLowerCase()===name.toLocaleLowerCase());
+    if(!mine) return res.status(403).json({error:"आप इस Room में Join नहीं हैं।"});
+    const teams=(battle.teams||[]).filter(team=>team?.name);
+    res.set("Cache-Control","no-store");
+    res.json({status:battle.status,title:battle.title,subject:teams[0]?.room_subject||"",chapter:teams[0]?.room_chapter||"",
+      team:mine.team_name,teams:teams.map(team=>({name:team.name,members:members.filter(m=>m.team_name===team.name).map(m=>m.student_name)}))});
+  } catch(error) { res.status(500).json({error:"Waiting Room status load नहीं हुआ।"}); }
+});
+app.post("/api/team-battles/:id/select-team", guestCheckLimit, async (req,res) => {
+  try {
+    const id=String(req.params.id).slice(0,50),name=String(req.body?.studentName||"").trim().slice(0,60);
+    const password=String(req.body?.roomPassword||"").trim(),teamName=String(req.body?.teamName||"").trim();
+    const battle=await db.getTeamBattle(id),hash=crypto.createHash("sha256").update(password).digest("hex");
+    if(!battle?.teams?.[0]?.room_password_hash || !safeEqual(battle.teams[0].room_password_hash,hash)) return res.status(403).json({error:"Room password गलत है।"});
+    if(battle.status!=="waiting") return res.status(409).json({error:"Quiz शुरू हो चुका है। अब Team नहीं बदल सकते।"});
+    if(!(battle.teams||[]).some(team=>team.name===teamName)) return res.status(400).json({error:"Team A या Team B चुनें।"});
+    const member=await db.getTeamBattleMemberCode(id,name);
+    if(!member || !safeEqual(member.code_hash,hash)) return res.status(403).json({error:"पहले Room Join करें।"});
+    await db.saveTeamBattleMemberCodes([{battle_id:id,student_name:name,team_name:teamName,code_hash:hash}]);
+    res.json({ok:true,team:teamName});
+  } catch(error) { res.status(500).json({error:"Team change save नहीं हुआ।"}); }
+});
+app.get("/api/team-battles/:id/room", requireAdmin, async (req,res) => {
+  try {
+    const battle=await db.getTeamBattle(String(req.params.id).slice(0,50));
+    if(!battle) return res.status(404).json({error:"Room नहीं मिला।"});
+    const members=await db.getTeamBattleMembers(battle.id),teams=(battle.teams||[]).filter(team=>team?.name);
+    res.set("Cache-Control","no-store");
+    res.json({ok:true,battle:{id:battle.id,title:battle.title,class_name:battle.class_name,status:battle.status,subject:teams[0]?.room_subject||"",chapter:teams[0]?.room_chapter||"",
+      teams:teams.map(team=>({name:team.name,members:members.filter(m=>m.team_name===team.name).map(m=>m.student_name)}))}});
+  } catch(error) { res.status(500).json({error:"Room roster load नहीं हुआ।"}); }
 });
 app.post("/api/team-battles/:id/join", guestCheckLimit, async (req,res) => {
   try {
@@ -427,6 +495,23 @@ app.post("/api/team-battles/:id/join", guestCheckLimit, async (req,res) => {
     res.set("Cache-Control","no-store");
     res.json({ok:true,battle:{id:battle.id,title:battle.title,class_name:battle.class_name},team:{name:member.team_name}});
   } catch(error) { res.status(500).json({error:"Battle join नहीं हो सका।"}); }
+});
+app.get("/api/team-battles/:id/questions", guestCheckLimit, async (req,res) => {
+  try {
+    const id=String(req.params.id).slice(0,50),password=String(req.query.roomPassword||"").trim();
+    const battle=await db.getTeamBattle(id),settings=battle?.teams?.[0]||{};
+    const hash=crypto.createHash("sha256").update(password).digest("hex");
+    if(!battle || battle.status!=="active" || !settings.room_password_hash || !safeEqual(settings.room_password_hash,hash)) return res.status(403).json({error:"Active Quiz Room या password नहीं मिला।"});
+    const ids=Array.isArray(settings.room_question_ids)?settings.room_question_ids.map(String):[];
+    if(!ids.length) return res.status(409).json({error:"इस Room के लिए shared question set तैयार नहीं है।"});
+    const byId=new Map((await db.getQuestions()).map(q=>[String(q.id),q]));
+    const questions=ids.map(id=>byId.get(id)).filter(q=>q && String(q.cls)===String(battle.class_name) && String(q.subject)===String(settings.room_subject) && String(q.chapter)===String(settings.room_chapter));
+    if(questions.length!==ids.length) return res.status(409).json({error:"Quiz के कुछ प्रश्न अब उपलब्ध नहीं हैं। Teacher से Room दोबारा बनाएँ।"});
+    const filters={cls:battle.class_name,subject:settings.room_subject,chapter:settings.room_chapter};
+    const attemptId=guestQuiz.createAttempt(questions,filters,"exam");
+    res.set("Cache-Control","no-store");
+    res.json({attemptId,mode:"exam",questions:questions.map(guestQuiz.toPublicQuestion),selectedCount:questions.length});
+  } catch(error) { console.error("Team Battle shared questions:",error.message);res.status(500).json({error:"Quiz questions load नहीं हो सके।"}); }
 });
 app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
   try {

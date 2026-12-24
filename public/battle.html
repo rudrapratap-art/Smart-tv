@@ -20,6 +20,20 @@
     <button class="battle-join-btn room-enter-btn" id="battleJoin">Enter Quiz Room <span>→</span></button>
     <p class="room-entry-foot">🔒 Password केवल Teacher से प्राप्त करें। Subject और Chapter Teacher पहले से सेट करेंगे।</p>
   </section>
+  <section id="battleLobby" class="battle-card room-lobby hidden">
+    <div class="room-session-head"><div><span class="battle-step">WAITING ROOM</span><h2 id="lobbyTitle">Quiz Room</h2><p id="lobbyMeta" class="muted"></p></div><span class="room-status waiting">WAITING</span></div>
+    <p class="room-lobby-message" id="lobbyMessage">Teacher के Quiz Start करने का इंतज़ार करें। अपनी Team चुनें।</p>
+    <div class="room-team-picker">
+      <button type="button" class="room-team-choice" data-team="Team A"><b>Team A</b><span id="teamACount">0 students</span></button>
+      <button type="button" class="room-team-choice" data-team="Team B"><b>Team B</b><span id="teamBCount">0 students</span></button>
+    </div>
+    <p class="muted" id="myTeamLabel">आपकी Team: —</p>
+    <div class="room-roster-grid">
+      <div><h3>Team A Members</h3><ul id="teamAMembers"><li>अभी कोई नहीं</li></ul></div>
+      <div><h3>Team B Members</h3><ul id="teamBMembers"><li>अभी कोई नहीं</li></ul></div>
+    </div>
+    <p class="room-lobby-foot">Quiz शुरू होने के बाद Team बदलना और नए Students का Join करना बंद हो जाएगा।</p>
+  </section>
   <section id="battlePlay" class="battle-card battle-play hidden">
     <div class="room-session-head"><div><span class="battle-step">YOU ARE IN THE ROOM</span><h2 id="battleRoomTitle">Quiz Room</h2><p id="battleRoomMeta" class="muted"></p></div><span class="battle-live"><i></i> LIVE</span></div>
     <div class="battle-play-top"><div><span class="battle-step">YOUR TEAM</span><h2 id="battleTeamName">Team</h2></div></div>
