@@ -17,7 +17,7 @@
   if ($("askVoiceTeacher")) $("askVoiceTeacher").onclick = async () => {
     const question=$("voiceTeacherQuestion").value.trim(); if(question.length<5){$("voiceTeacherStatus").textContent="कम-से-कम 5 अक्षरों का सवाल लिखें।";return;}
     $("askVoiceTeacher").disabled=true;$("voiceTeacherStatus").textContent="AI Teacher जवाब तैयार कर रहा है…";
-    try{const answer=await askTeacher(question);$("voiceTeacherAnswer").textContent=answer;$("voiceTeacherStatus").textContent="जवाब तैयार है।";speak(answer);}
+    try{const answer=await askTeacher(question);$("voiceTeacherAnswer").classList.add("ai-rich-answer");$("voiceTeacherAnswer").innerHTML=window.SmartClassroomAIFormat?window.SmartClassroomAIFormat.renderMarkdown(answer):esc(answer);$("voiceTeacherStatus").textContent="जवाब तैयार है।";speak(window.SmartClassroomAIFormat?window.SmartClassroomAIFormat.toPlainText(answer):answer);}
     catch(error){$("voiceTeacherStatus").textContent=error.message;}finally{$("askVoiceTeacher").disabled=false;}
   };
   if ($("startVoiceInput")) $("startVoiceInput").onclick = () => {

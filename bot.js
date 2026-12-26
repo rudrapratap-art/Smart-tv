@@ -68,6 +68,7 @@ const pendingAiGenerations = new Map();
 const aiGenerationFlows = new Map();
 const aiChatSessions = new Map();
 const aiAssistant = require("./lib/ai-assistant");
+const aiFormat = require("./public/ai-format");
 const aiIntents = require("./lib/ai-intents");
 const { createActionEngine } = require("./lib/action-engine");
 const practiceSessions = new Map();
@@ -413,7 +414,7 @@ async function handleAiChatMessage(chatId, senderId, rawText, chatType = "privat
   let answer = "";
 
   if (route.intent === "general") {
-    answer = escapeHtml(await aiAssistant.answerStudyQuestion({ text: rawText, history: session.history }));
+    answer = aiFormat.toTelegramHtml(await aiAssistant.answerStudyQuestion({ text: rawText, history: session.history }));
   } else if (!isAuthorizedAdmin(senderId)) {
     answer = "🔒 Question Bank की जानकारी और बदलाव केवल authorized classroom admin के लिए उपलब्ध हैं। सामान्य पढ़ाई के सवाल पूछ सकते हैं।";
   } else if (route.intent === "database_stats") {

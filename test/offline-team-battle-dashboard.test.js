@@ -44,7 +44,8 @@ test("Leaderboard refresh loads the selected class and period",()=>{
 });
 test("Service worker shell cache is versioned so updated offline assets replace stale cached files",()=>{
  const worker=fs.readFileSync(path.join(__dirname,"../public/sw.js"),"utf8");
- assert.match(worker,/smart-classroom-shell-v4/);
+ assert.match(worker,/smart-classroom-shell-v5/);
  assert.match(worker,/"\/offline.html"/);
  assert.match(worker,/"\/offline.js"/);
+ assert.match(worker,/"\/ai-format.js"/);
 });
