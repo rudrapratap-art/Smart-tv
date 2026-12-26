@@ -86,7 +86,7 @@
       var heading = trimmed.match(/^(#{1,6})\s+(.+)$/);
       if (heading) {
         var h = inline(heading[2]);
-        var level = Math.min(heading[1].length + 1, 6);
+        var level = heading[1].length;
         output.push(telegramMode ? "<b>" + h + "</b>" : "<h" + level + ">" + h + "</h" + level + ">");
         i++;
         continue;
