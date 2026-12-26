@@ -4,13 +4,13 @@ const format = require("../public/ai-format");
 
 test("renders headings, bold text, paragraphs and lists for the website", () => {
   const html = format.renderMarkdown("## Heading\n\nThis is **bold**.\n- First\n- Second");
-  assert.match(html, /<h3>Heading<\/h3>/);
+  assert.match(html, /<h2>Heading<\/h2>/);
   assert.match(html, /<b>bold<\/b>/);
   assert.match(html, /<ul><li>First<\/li><li>Second<\/li><\/ul>/);
 });
 
 test("normalizes escaped Markdown and encoded HTML entities", () => {
-  const html = format.renderMarkdown("**Pradhan Mantri** &amp; Rashtrapati");
+  const html = format.renderMarkdown("\\*\\*Pradhan Mantri\\*\\* &amp; Rashtrapati");
   assert.match(html, /<b>Pradhan Mantri<\/b> &amp; Rashtrapati/);
   assert.doesNotMatch(html, /\\\*\\\*/);
 });
