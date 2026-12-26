@@ -299,7 +299,8 @@
       const data = await api("/api/learning/doubt", {method:"POST",body:JSON.stringify({
         question, cls, subject, chapter, language:$("doubtLanguage").value
       })});
-      $("doubtAnswer").textContent = data.answer || "AI ने उत्तर नहीं दिया।";
+      $("doubtAnswer").classList.add("ai-rich-answer");
+      $("doubtAnswer").innerHTML = window.SmartClassroomAIFormat ? window.SmartClassroomAIFormat.renderMarkdown(data.answer || "AI ने उत्तर नहीं दिया।") : escapeHtml(data.answer || "AI ने उत्तर नहीं दिया।");
     } catch (error) {
       $("doubtAnswer").textContent = error.message;
     } finally { $("askDoubtBtn").disabled = false; }
