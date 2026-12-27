@@ -101,3 +101,11 @@ test("recognizes requests to switch to another chapter in active practice", () =
   assert.equal(isPracticeChapterChangeRequest("Dusre chapter se question pucho"), true);
   assert.equal(isPracticeChapterChangeRequest("Ask a question from another chapter"), true);
 });
+test("recognizes concise standalone quiz start and stop commands", () => {
+  assert.equal(detectGroupQuizCommand("quiz band"), "stop");
+  assert.equal(detectGroupQuizCommand("quiz bnd"), "stop");
+  assert.equal(detectGroupQuizCommand("quiz shuru"), "start");
+  assert.equal(detectGroupQuizCommand("quiz start"), "start");
+  assert.equal(detectGroupQuizCommand("quiz band mat karo"), "");
+  assert.equal(detectGroupQuizCommand("quiz start mat karo"), "");
+});

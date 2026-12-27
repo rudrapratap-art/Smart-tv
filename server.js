@@ -104,14 +104,7 @@ const learningDoubtLimit = guestRateLimit("learning-doubt", 8, 10 * 60 * 1000);
 app.post("/api/learning/doubt", learningDoubtLimit, async (req, res) => {
   try {
     const input = aiLearning.validateDoubtInput(req.body || {});
-    const context = [
-      input.cls && "Class: " + input.cls,
-      input.subject && "Subject: " + input.subject,
-      input.chapter && "Chapter: " + input.chapter
-    ].filter(Boolean).join("\n");
-    const prompt = (context ? context + "\n" : "") +
-      "Student language preference: " + input.language + "\\nStudent doubt: " + input.question +
-      "\\nExplain step by step at school level. Include a simple example and a short recap.";
+    const prompt = aiLearning.buildDoubtPrompt(input);
     const answer = await aiAssistant.answerStudyQuestion({ text: prompt, history: [] });
     res.set("Cache-Control", "no-store");
     res.json({ ok: true, answer });
