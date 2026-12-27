@@ -282,6 +282,9 @@ app.post("/api/guest/submit", guestSubmitLimit, async (req, res) => {
         });
       }
     }
+    // Mark the attempt complete only after all cloud writes succeed. If a
+    // transient Supabase error occurs above, the same attempt can be retried.
+    guestQuiz.completeAttempt(attemptId);
     res.set("Cache-Control", "no-store");
     res.json({ ok: true, result, cloudSaved: db.isConfigured(), pointsAwarded, earnedBadges });
   } catch (error) {

@@ -61,6 +61,11 @@ test("exam attempts never reveal answers before submission", () => {
   assert.throws(()=>guestQuiz.checkAttemptAnswer(token,"q1",2),/Exam Mode/);
   const result = guestQuiz.gradeAttempt(token,[{id:"q1",selectedOption:2},{id:"q2",selectedOption:0}]);
   assert.equal(result.correct,2);
+  // Grading alone must not destroy the attempt before cloud persistence.
+  assert.ok(guestQuiz.getAttempt(token));
+  assert.equal(guestQuiz.completeAttempt(token),true);
+  assert.equal(guestQuiz.getAttempt(token),null);
+  assert.equal(guestQuiz.completeAttempt(token),false);
   assert.throws(()=>guestQuiz.gradeAttempt(token,[{id:"q1",selectedOption:2},{id:"q2",selectedOption:0}]),/session expired/);
 });
 
