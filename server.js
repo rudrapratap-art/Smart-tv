@@ -323,11 +323,13 @@ app.get("/api/gamification/leaderboard", guestReadLimit, async (req, res) => {
 app.get("/api/gamification/badges", guestReadLimit, async (req,res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({error:"Badges database अभी उपलब्ध नहीं है।"});
-    const name=String(req.query.studentName||"").trim().slice(0,60);
-    const cls=String(req.query.class||"").trim().slice(0,40);
+    const lookup=gamification.validateBadgeLookup({studentName:req.query.studentName,className:req.query.class});
     res.set("Cache-Control","no-store");
-    res.json({badges:await db.getGamificationBadges(name,cls)});
-  } catch(error) { console.error("Badges:",error.message); res.status(500).json({error:"Badges load नहीं हो सके।"}); }
+    res.json({badges:await db.getGamificationBadges(lookup.studentName,lookup.className)});
+  } catch(error) {
+    if (/विद्यार्थी का नाम जरूरी/.test(error.message||"")) return res.status(400).json({error:error.message});
+    console.error("Badges:",error.message); res.status(500).json({error:"Badges load नहीं हो सके।"});
+  }
 });
 
 app.post("/api/team-battles", requireAdmin, async (req,res) => {
