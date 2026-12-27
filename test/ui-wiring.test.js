@@ -18,4 +18,5 @@ test("Team Battle room UI is wired only by the main classroom app", () => {
 
 test("Rewards badge UI reads the Supabase badge_name field", () => {
   assert.match(app, /b\.badge_name\|\|b\.name/);
+  assert.match(app, /const name=\$\("badgeStudentName"\)\.value\.trim\(\),cls=\$\("leaderboardClass"\)/);
 });
