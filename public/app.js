@@ -732,7 +732,6 @@ if($("refreshLeaderboard"))$("refreshLeaderboard").addEventListener("click",asyn
 });
 if($("leaderboardClass"))$("leaderboardClass").addEventListener("change",()=>{if($("refreshLeaderboard"))$("refreshLeaderboard").click();});
 if($("leaderboardPeriod"))$("leaderboardPeriod").addEventListener("change",()=>{if($("refreshLeaderboard"))$("refreshLeaderboard").click();});
-if($("battleClass"))$("battleClass").addEventListener("change",loadTeamBattleList);
 if($("badgeStudentName"))$("badgeStudentName").addEventListener("change",async()=>{
  const name=$("badgeStudentName").value.trim(),cls=$("battleClass")?.value||"";
  const root=$("studentBadges");if(!root||!name)return;
