@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildRevisionPlan, validateDoubtInput } = require("../lib/ai-learning");
+const { buildRevisionPlan, validateDoubtInput, buildDoubtPrompt } = require("../lib/ai-learning");
 
 test("revision plan aggregates chapter attempts and flags weak chapters", () => {
   const plan = buildRevisionPlan([
@@ -28,4 +28,19 @@ test("doubt input is validated and bounded", () => {
   assert.equal(value.language,"English");
   assert.equal(validateDoubtInput({question:"What is force?",language:"other"}).language,"Hindi/Hinglish");
   assert.equal(validateDoubtInput({question:"x".repeat(1300)}).question.length,1200);
+});
+
+test("AI doubt prompt uses real line breaks and preserves the full context", () => {
+  const input = validateDoubtInput({
+    question: "Explain current",
+    cls: "Class 10",
+    subject: "Science",
+    chapter: "Electricity",
+    language: "en"
+  });
+  const prompt = buildDoubtPrompt(input);
+  assert.match(prompt, /Class: Class 10\nSubject: Science\nChapter: Electricity/);
+  assert.match(prompt, /Student language preference: English\nStudent doubt: Explain current/);
+  assert.match(prompt, /Explain step by step/);
+  assert.doesNotMatch(prompt, /\\\\n/);
 });
