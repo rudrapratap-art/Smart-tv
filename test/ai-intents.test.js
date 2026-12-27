@@ -109,3 +109,24 @@ test("recognizes concise standalone quiz start and stop commands", () => {
   assert.equal(detectGroupQuizCommand("quiz band mat karo"), "");
   assert.equal(detectGroupQuizCommand("quiz start mat karo"), "");
 });
+
+test("parses a direct quiz command when the chapter keyword is omitted", () => {
+  assert.deepEqual(parseDirectGroupQuizRequest(
+    "Class 10 Science Chemical Reactions and Equations quiz start"
+  ), {
+    cls:"Class 10",
+    subject:"Science",
+    chapter:"Chemical Reactions and Equations",
+    language:"both",
+    count:null,
+    timePerQuestion:null,
+    durationMinutes:null
+  });
+});
+
+test("parses direct Social Science quiz commands without confusing the subject", () => {
+  const parsed = parseDirectGroupQuizRequest("Class 10 Social Science History quiz start");
+  assert.equal(parsed.cls,"Class 10");
+  assert.equal(parsed.subject,"Social Science");
+  assert.equal(parsed.chapter,"History");
+});
