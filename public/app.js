@@ -739,7 +739,7 @@ if($("badgeStudentName"))$("badgeStudentName").addEventListener("change",async()
  try{
   const params=new URLSearchParams({studentName:name,class:cls});
   const data=await classroomApi("/api/gamification/badges?"+params.toString(),{headers:{}});
-  root.textContent=(data.badges||[]).map(b=>b.name).join(" • ")||"अभी कोई badge नहीं मिला।";
+  root.textContent=(data.badges||[]).map(b=>b.badge_name||b.name||b.badge_code||"Badge").join(" • ")||"अभी कोई badge नहीं मिला।";
  }catch(error){root.textContent="Badges load failed: "+error.message;}
 });
 if($("teamBattleList")){loadTeamBattleList();setInterval(()=>{if(!document.hidden)loadTeamBattleList();},5000);}
