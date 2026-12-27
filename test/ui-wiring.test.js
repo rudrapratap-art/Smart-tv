@@ -1,0 +1,14 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.join(__dirname, "..");
+const advanced = fs.readFileSync(path.join(root, "public", "advanced-classroom.js"), "utf8");
+const app = fs.readFileSync(path.join(root, "public", "app.js"), "utf8");
+
+test("Team Battle room UI is wired only by the main classroom app", () => {
+  assert.match(app, /createTeamBattle/);
+  assert.match(app, /battleRoomPassword/);
+  assert.doesNotMatch(advanced, /createTeamBattle|teamBattleList|battleClass|battleRoomPassword/);
+});
