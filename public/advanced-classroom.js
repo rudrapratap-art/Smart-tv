@@ -78,27 +78,6 @@
   if($("refreshLeaderboard"))$("refreshLeaderboard").onclick=loadLeaderboard;
   if($("leaderboardClass"))$("leaderboardClass").onchange=loadLeaderboard;if($("leaderboardPeriod"))$("leaderboardPeriod").onchange=loadLeaderboard;
   if($("badgeStudentName"))$("badgeStudentName").onchange=loadBadges;
-  async function loadBattles(){
-    if(!$("teamBattleList"))return;
-    try{const response=await fetch("/api/team-battles?class="+encodeURIComponent($("battleClass").value));const data=await response.json();if(!response.ok)throw new Error(data.error||"Load failed");
-      $("teamBattleList").innerHTML=(data.battles||[]).map(b=>'<div class="battle-row"><b>'+esc(b.title)+'</b> · '+esc(b.status)+' <span>'+esc(b.class_name)+'</span><div class="control-buttons">'+(b.status==="waiting"?'<button class="secondary" data-battle-action="active" data-id="'+b.id+'">Start</button>':"")+(b.status==="active"?'<button class="secondary" data-battle-action="finished" data-id="'+b.id+'">Finish</button>':"")+'<button class="secondary" data-battle-score="'+b.id+'">Scores</button><a class="secondary" href="/battle.html?battle='+encodeURIComponent(b.id)+'">Open Student Battle</a></div><div id="battle-score-'+b.id+'"></div></div>').join("")||"<p class='muted'>अभी कोई Battle नहीं है।</p>";
-    }catch(error){$("teamBattleList").textContent=error.message;}
-  }
-  if($("createTeamBattle"))$("createTeamBattle").onclick=async()=>{
-    if(!adminKey()){$("battleStatus").textContent="पहले Settings में Admin Key सेव करें।";return;}
-    const members=id=>$ (id).value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);
-    const payload={title:$("battleTitle").value,class_name:$("battleClass").value,teams:[{name:$("teamAName").value,members:members("teamAMembers")},{name:$("teamBName").value,members:members("teamBMembers")}]};
-    try{const response=await fetch("/api/team-battles",{method:"POST",headers:authHeaders(),body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||"Create failed");$("battleStatus").innerHTML="Battle तैयार है। Start दबाएँ। ID: <b>"+esc(data.battle.id)+"</b><br><b>हर विद्यार्थी का निजी Access Code:</b><br>"+(data.memberCodes||[]).map(item=>esc(item.student_name)+" ("+esc(item.team_name)+"): <code>"+esc(item.access_code)+"</code>").join("<br>")+"<br>Codes विद्यार्थियों को अलग-अलग दें।";await loadBattles();}
-    catch(error){$("battleStatus").textContent=error.message;}
-  };
-  if($("teamBattleList"))$("teamBattleList").onclick=async event=>{
-    const action=event.target.closest("[data-battle-action]"),score=event.target.closest("[data-battle-score]");
-    try{
-      if(action){const response=await fetch("/api/team-battles/"+action.dataset.id,{method:"PATCH",headers:authHeaders(),body:JSON.stringify({status:action.dataset.battleAction})});const data=await response.json();if(!response.ok)throw new Error(data.error||"Update failed");await loadBattles();}
-      if(score){const response=await fetch("/api/team-battles/"+score.dataset.battleScore+"/score");const data=await response.json();if(!response.ok)throw new Error(data.error||"Score failed");$("battle-score-"+score.dataset.battleScore).textContent=(data.teams||[]).map(t=>t.team+": "+t.points+" points").join(" • ")||"No answers yet";}
-    }catch(error){$("battleStatus").textContent=error.message;}
-  };
-  if($("battleClass"))$("battleClass").onchange=loadBattles;
-  if($("leaderboardList"))loadLeaderboard();if($("teamBattleList"))loadBattles();
+  if($("leaderboardList"))loadLeaderboard();
   if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
 })();
