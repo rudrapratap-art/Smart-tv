@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { calculateQuizPoints, normalizeBattleInput, isQuestionInBattleClass, calculateBattleScore, getEarnedBadges } = require("../lib/gamification");
+const { calculateQuizPoints, normalizeBattleInput, isQuestionInBattleClass, calculateBattleScore, getEarnedBadges, validateBadgeLookup } = require("../lib/gamification");
 
 test("points reward correct answers and perfect score bonus", () => {
   assert.equal(calculateQuizPoints({correct: 8,total: 10,percentage: 80}),85);
@@ -50,4 +50,13 @@ test("room-mode battle rejects missing password or test chapter",()=>{
   room_mode:true,class_name:"Class 10",subject:"Science",chapter:"",
   password_hash:"a".repeat(64),teams:[{name:"A",members:[]},{name:"B",members:[]}]
  }),/Room/);
+});
+
+test("public badge lookup requires a student name and bounds query fields", () => {
+  assert.throws(() => validateBadgeLookup({}), /विद्यार्थी का नाम जरूरी/);
+  assert.throws(() => validateBadgeLookup({studentName:"   "}), /विद्यार्थी का नाम जरूरी/);
+  assert.deepEqual(validateBadgeLookup({studentName:"  Ravi Kumar  ",className:"Class 10"}), {
+    studentName:"Ravi Kumar", className:"Class 10"
+  });
+  assert.equal(validateBadgeLookup({studentName:"R".repeat(80)}).studentName.length,60);
 });
