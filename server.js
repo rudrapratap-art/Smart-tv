@@ -496,10 +496,7 @@ app.post("/api/team-battles/:id/join", guestCheckLimit, async (req,res) => {
     if(!studentName || !/^[A-F0-9]{16}$/.test(accessCode)) return res.status(400).json({error:"Student name और 16-character access code जरूरी है।"});
     const member=await db.getTeamBattleMemberCode(battle.id,studentName);
     const submittedHash=crypto.createHash("sha256").update(accessCode).digest("hex");
-    const validMember=member && (roomMode
-      ? teamBattleAuth.verifyRoomMemberCredential(member.code_hash,submittedHash,member.student_name)
-      : safeEqual(member.code_hash,submittedHash));
-    if(!validMember) return res.status(403).json({error:"Student name या access code गलत है।"});
+    if(!member || !safeEqual(member.code_hash,submittedHash)) return res.status(403).json({error:"Student name या access code गलत है।"});
     res.set("Cache-Control","no-store");
     res.json({ok:true,battle:{id:battle.id,title:battle.title,class_name:battle.class_name},team:{name:member.team_name}});
   } catch(error) { res.status(500).json({error:"Battle join नहीं हो सका।"}); }
@@ -537,7 +534,10 @@ app.post("/api/team-battles/:id/answer", guestCheckLimit, async (req,res) => {
     if (!studentName || (roomMode ? accessCode.length<4 || accessCode.length>40 : !/^[A-F0-9]{16}$/.test(accessCode)) || !questionId || !Number.isInteger(selected) || selected<0 || selected>3) return res.status(400).json({error:"Student, room password/access code, question और answer जरूरी हैं।"});
     const member=await db.getTeamBattleMemberCode(battle.id,studentName);
     const submittedHash=crypto.createHash("sha256").update(accessCode).digest("hex");
-    if(!member || !safeEqual(member.code_hash,submittedHash)) return res.status(403).json({error:"Student name या access code गलत है।"});
+    const validMember=member && (roomMode
+      ? teamBattleAuth.verifyRoomMemberCredential(member.code_hash,submittedHash,member.student_name)
+      : safeEqual(member.code_hash,submittedHash));
+    if(!validMember) return res.status(403).json({error:"Student name या access code गलत है।"});
     const roomSettings=battle.teams?.[0]||{};
     if (!attempt || attempt.mode !== "exam" || attempt.filters.cls !== battle.class_name ||
         (roomMode && (attempt.filters.subject!==roomSettings.room_subject || attempt.filters.chapter!==roomSettings.room_chapter)) ||
