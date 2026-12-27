@@ -61,23 +61,5 @@
       $("offlinePackStatus").textContent=data.questions.length+" questions इस device में सेव हुए। अब Internet बंद करके Offline Practice खोल सकते हैं।";
     }catch(error){$("offlinePackStatus").textContent=error.message;}finally{$("downloadOfflinePack").disabled=false;}
   };
-  async function loadLeaderboard(){
-    if(!$("leaderboardList"))return;
-    $("leaderboardList").innerHTML="<p class='muted'>Leaderboard loading…</p>";
-    try{
-      const cls=$("leaderboardClass").value,period=$("leaderboardPeriod")?.value||"all";const filters={period};if(cls)filters.class=cls;const response=await fetch("/api/gamification/leaderboard?"+new URLSearchParams(filters));const data=await response.json();if(!response.ok)throw new Error(data.error||"Load failed");
-      $("leaderboardList").innerHTML=data.leaderboard.length?'<table class="reward-table"><thead><tr><th>Rank</th><th>Student</th><th>Class</th><th>Points</th><th>Accuracy</th></tr></thead><tbody>'+data.leaderboard.map((row,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(row.student_name)+'</td><td>'+esc(row.class_name)+'</td><td><b>'+row.points+'</b></td><td>'+row.accuracy+'%</td></tr>').join("")+'</tbody></table>':"<p class='muted'>अभी कोई points नहीं हैं। पहला Practice Quiz शुरू करें।</p>";
-    }catch(error){$("leaderboardList").textContent=error.message;}
-  }
-  async function loadBadges(){
-    const name=$("badgeStudentName").value.trim();if(!name)return;
-    try{const params=new URLSearchParams({studentName:name});const response=await fetch("/api/gamification/badges?"+params);const data=await response.json();if(!response.ok)throw new Error(data.error||"Badges unavailable");
-      $("studentBadges").innerHTML="<h3>🏅 "+esc(name)+" के Badges</h3>"+(data.badges.length?data.badges.map(b=>'<span class="badge-chip">🏅 '+esc(b.badge_name)+'</span>').join(" "):"<p class='muted'>अभी कोई Badge नहीं मिला।");
-    }catch(error){$("studentBadges").textContent=error.message;}
-  }
-  if($("refreshLeaderboard"))$("refreshLeaderboard").onclick=loadLeaderboard;
-  if($("leaderboardClass"))$("leaderboardClass").onchange=loadLeaderboard;if($("leaderboardPeriod"))$("leaderboardPeriod").onchange=loadLeaderboard;
-  if($("badgeStudentName"))$("badgeStudentName").onchange=loadBadges;
-  if($("leaderboardList"))loadLeaderboard();
   if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
 })();
