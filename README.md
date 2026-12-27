@@ -57,8 +57,18 @@ Set these in Render Dashboard → your Web Service → Environment:
 
 The bot is restricted to the Telegram user ID configured in `TELEGRAM_ADMIN_ID`. The webhook endpoint checks Telegram's secret-token header. The Supabase service key is used only on the Node server. The public TV view is read-only; the teacher dashboard must be configured with `CLASSROOM_ADMIN_KEY`. The question API and teacher Socket.IO writes reject unauthenticated clients, and unrevealed answers are removed from public TV updates.
 
-## Database
-Apply `supabase/schema.sql` once in Supabase SQL Editor. RLS is enabled and browser roles have no table privileges; only the backend service role can access the tables.
+## Database setup (run in this exact order)
+Open Supabase Dashboard → SQL Editor and run each file below once, in order:
+
+1. `supabase/schema.sql` — core question bank, classroom state, Telegram quiz tables, syllabus catalog, and the daily retention job.
+2. `supabase/student_analytics.sql` — guest quiz attempts and student performance history.
+3. `supabase/gamification_advanced.sql` — points, badges, Team Battles, battle answers, and the extended two-month retention cleanup.
+4. `supabase/audit_security_fixes.sql` — private per-student Team Battle access-code hashes.
+5. `supabase/teacher_dashboard.sql` — teacher-managed student roster and attendance.
+
+**Do not skip the later SQL files on a fresh project.** The website and bot use tables created by these files; applying only `schema.sql` leaves student analytics, rewards, Team Battle, and teacher attendance features without their required tables.
+
+RLS is enabled and browser roles have no table privileges; only the backend service role can access these tables. Keep `SUPABASE_SERVICE_ROLE_KEY` on the server and never add it to frontend code.
 
 ## Deployment notes
 Use a Render **Web Service** with build command `npm install` and start command `npm start`. Configure all environment variables before deploying. Render Free services can sleep after inactivity; Telegram webhook updates may be delayed while the service wakes.
