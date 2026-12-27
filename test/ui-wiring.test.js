@@ -11,5 +11,7 @@ test("Team Battle room UI is wired only by the main classroom app", () => {
   assert.match(app, /createTeamBattle/);
   assert.match(app, /battleRoomPassword/);
   assert.equal((app.match(/if\(\$\("battleClass"\)\)\$\("battleClass"\)\.addEventListener\("change"/g) || []).length, 1);
-  assert.doesNotMatch(advanced, /createTeamBattle|teamBattleList|battleClass|battleRoomPassword/);
+  assert.doesNotMatch(advanced, /createTeamBattle|teamBattleList|battleClass|battleRoomPassword|refreshLeaderboard|leaderboardList|badgeStudentName/);
+  assert.match(app, /refreshLeaderboard/);
+  assert.match(app, /badgeStudentName/);
 });
