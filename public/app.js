@@ -734,7 +734,7 @@ if($("leaderboardClass"))$("leaderboardClass").addEventListener("change",()=>{if
 if($("leaderboardPeriod"))$("leaderboardPeriod").addEventListener("change",()=>{if($("refreshLeaderboard"))$("refreshLeaderboard").click();});
 if($("refreshLeaderboard"))$("refreshLeaderboard").click();
 if($("badgeStudentName"))$("badgeStudentName").addEventListener("change",async()=>{
- const name=$("badgeStudentName").value.trim(),cls=$("battleClass")?.value||"";
+ const name=$("badgeStudentName").value.trim(),cls=$("leaderboardClass")?.value||"";
  const root=$("studentBadges");if(!root||!name)return;
  try{
   const params=new URLSearchParams({studentName:name,class:cls});
