@@ -734,12 +734,12 @@ if($("leaderboardClass"))$("leaderboardClass").addEventListener("change",()=>{if
 if($("leaderboardPeriod"))$("leaderboardPeriod").addEventListener("change",()=>{if($("refreshLeaderboard"))$("refreshLeaderboard").click();});
 if($("refreshLeaderboard"))$("refreshLeaderboard").click();
 if($("badgeStudentName"))$("badgeStudentName").addEventListener("change",async()=>{
- const name=$("badgeStudentName").value.trim(),cls=$("battleClass")?.value||"";
+ const name=$("badgeStudentName").value.trim(),cls=$("leaderboardClass")?.value||"";
  const root=$("studentBadges");if(!root||!name)return;
  try{
   const params=new URLSearchParams({studentName:name,class:cls});
   const data=await classroomApi("/api/gamification/badges?"+params.toString(),{headers:{}});
-  root.textContent=(data.badges||[]).map(b=>b.name).join(" • ")||"अभी कोई badge नहीं मिला।";
+  root.textContent=(data.badges||[]).map(b=>b.badge_name||b.name||b.badge_code||"Badge").join(" • ")||"अभी कोई badge नहीं मिला।";
  }catch(error){root.textContent="Badges load failed: "+error.message;}
 });
 if($("teamBattleList")){loadTeamBattleList();setInterval(()=>{if(!document.hidden)loadTeamBattleList();},5000);}
