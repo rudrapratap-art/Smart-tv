@@ -523,13 +523,13 @@ if($("importCsv"))$("importCsv").onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  try{
   const rows=parseCsv(await file.text());if(rows.length<2)throw new Error("CSV में प्रश्न नहीं मिले");
-  const headers=rows.shift().map(x=>String(x).replace(/^\uFEFF/,"").trim().toLowerCase());
+  const headers=rows.shift().map(x=>String(x).replace(/^\uFEFF/,"").trim().toLowerCase().replace(/[\s-]+/g,"_"));
   const col=name=>headers.indexOf(name);
-  const aliases={class:["class","cls"],subject:["subject"],chapter:["chapter"],hi:["hi","question_hi","hindi"],en:["en","question_en","english"],A:["a","option a","option_a"],B:["b","option b","option_b"],C:["c","option c","option_c"],D:["d","option d","option_d"],answer:["answer","correct answer","correct_answer"],explain:["explain","explanation"]};
+  const aliases={class:["class","cls","class_name"],subject:["subject"],chapter:["chapter","topic"],hi:["hi","question_hi","question_hindi","hindi"],en:["en","question_en","question_english","english"],A:["a","option_a","option1"],B:["b","option_b","option2"],C:["c","option_c","option3"],D:["d","option_d","option4"],answer:["answer","correct_answer"],explain:["explain","explanation","solution"]};
   const findCol=name=>{for(const key of aliases[name]||[name]){const i=col(key);if(i>=0)return i}return -1};
   const get=(r,name)=>{const i=findCol(name);return i>=0?String(r[i]??"").trim():""};
-  const required=["A","B","C","D"],missing=required.filter(k=>findCol(k)<0);
-  if(missing.length)throw new Error("Option columns missing: "+missing.join(", "));
+  const required=["class","subject","chapter","A","B","C","D","answer"],missing=required.filter(k=>findCol(k)<0);
+  if(missing.length)throw new Error("CSV headers missing: "+missing.join(", ")+". Class value catalog जैसा ही दें (जैसे 10); blank class को default category में नहीं डाला जाएगा।");
   const imported=rows.map((r,i)=>{
    const rawAnswer=get(r,"answer");let answer=Number(rawAnswer);
    const answerText=String(rawAnswer).trim().toUpperCase();
@@ -537,12 +537,20 @@ if($("importCsv"))$("importCsv").onchange=async e=>{
    if(["A","B","C","D"].includes(answerText))answer=["A","B","C","D"].indexOf(answerText);
    else if(!Number.isFinite(answer)||!Number.isInteger(answer)||answer<0||answer>3)
     throw new Error(`Row ${i+2}: answer 0–3 या A/B/C/D होना चाहिए`);
-   return {id:"csv-"+Date.now().toString(36)+"-"+i+"-"+Math.random().toString(36).slice(2,10),cls:get(r,"class")||"Class 6",subject:get(r,"subject")||"Science",chapter:get(r,"chapter")||"General",hi:get(r,"hi"),en:get(r,"en"),opts:["A","B","C","D"].map(k=>get(r,k)),answer,explain:get(r,"explain")};
-  }).filter(q=>q.hi||q.en);
+   const cls=get(r,"class"),subject=get(r,"subject"),chapter=get(r,"chapter"),hi=get(r,"hi"),en=get(r,"en");
+   if(!cls)throw new Error(`Row ${i+2}: class खाली है; catalog में मौजूद exact value (जैसे 10) भरें`);
+   if(!subject||!chapter)throw new Error(`Row ${i+2}: subject और chapter खाली नहीं हो सकते`);
+   if(!hi&&!en)throw new Error(`Row ${i+2}: Hindi या English question text जरूरी है`);
+   return {id:"csv-"+Date.now().toString(36)+"-"+i+"-"+Math.random().toString(36).slice(2,10),cls,subject,chapter,hi,en,opts:["A","B","C","D"].map(k=>get(r,k)),answer,explain:get(r,"explain")};
+  });
   if(!imported.length)throw new Error("CSV में valid questions नहीं मिले");
   const emptyOptions=imported.filter(q=>q.opts.some(v=>!v));
   if(emptyOptions.length)throw new Error(emptyOptions.length+" प्रश्नों में कुछ options खाली हैं। CSV header A, B, C, D जाँचें।");
-  questions.push(...imported);persist();toast(imported.length+" questions imported");
+  const fingerprint=q=>[q.cls,q.subject,q.chapter,q.hi,q.en,...q.opts].map(value=>String(value||"").trim().toLowerCase()).join("|");
+   const seen=new Set(questions.map(fingerprint));
+   const additions=imported.filter(q=>{const key=fingerprint(q);if(seen.has(key))return false;seen.add(key);return true});
+   if(!additions.length)throw new Error("सभी questions पहले से मौजूद हैं; कोई duplicate add नहीं किया गया।");
+   questions.push(...additions);persist();toast(additions.length+" questions imported; "+(imported.length-additions.length)+" duplicates skipped");
  }catch(err){toast("Import failed: "+err.message);console.error(err)}finally{e.target.value=""}
 };
 renderScores();
