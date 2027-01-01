@@ -107,4 +107,4 @@ The existing V3 question bank is stored in each browser's localStorage. This int
 - Team Battle access codes are private per-student credentials. Share each code only with its assigned student; regenerate a Battle if a code is exposed.
 
 ## Phase 4–5 database
-Run `supabase/gamification_advanced.sql` in Supabase SQL Editor. It creates the points, badges, Team Battle, and answer tables with RLS enabled and service-role-only privileges. It also extends the existing two-month retention function; the existing daily cleanup schedule is retained.
+Run `supabase/gamification_advanced.sql` in Supabase SQL Editor. It creates the points, badges, Team Battle, and answer tables with RLS enabled and service-role-only privileges. It also extends the existing two-month retention function; the existing daily cleanup schedule is retained. The daily cleanup now also removes attendance history older than two months while keeping the active teacher roster.
