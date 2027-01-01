@@ -503,10 +503,13 @@ app.post("/api/team-battles/:id/join", guestCheckLimit, async (req,res) => {
 });
 app.get("/api/team-battles/:id/questions", guestCheckLimit, async (req,res) => {
   try {
-    const id=String(req.params.id).slice(0,50),password=String(req.query.roomPassword||"").trim();
+    const id=String(req.params.id).slice(0,50),password=String(req.query.roomPassword||"").trim(),studentName=String(req.query.studentName||"").trim().slice(0,60);
     const battle=await db.getTeamBattle(id),settings=battle?.teams?.[0]||{};
     const hash=crypto.createHash("sha256").update(password).digest("hex");
     if(!battle || battle.status!=="active" || !settings.room_password_hash || !safeEqual(settings.room_password_hash,hash)) return res.status(403).json({error:"Active Quiz Room या password नहीं मिला।"});
+    if(!studentName) return res.status(400).json({error:"Room questions खोलने के लिए पहले joined student जरूरी है।"});
+    const member=await db.getTeamBattleMemberCode(id,studentName);
+    if(!member || !teamBattleAuth.verifyRoomMemberCredential(member.code_hash,hash,member.student_name)) return res.status(403).json({error:"आप इस Quiz Room के joined member नहीं हैं।"});
     const ids=Array.isArray(settings.room_question_ids)?settings.room_question_ids.map(String):[];
     if(!ids.length) return res.status(409).json({error:"इस Room के लिए shared question set तैयार नहीं है।"});
     const byId=new Map((await db.getQuestions()).map(q=>[String(q.id),q]));

@@ -76,7 +76,7 @@
   async function startQuiz() {
     if(state.starting)return;state.starting=true;
     try{
-      const params=new URLSearchParams({roomPassword:state.roomPassword});
+      const params=new URLSearchParams({roomPassword:state.roomPassword,studentName:state.studentName});
       const quiz=await api("/api/team-battles/"+encodeURIComponent(state.battle.id)+"/questions?"+params);
       state.questions=quiz.questions||[];state.attemptId=quiz.attemptId;
       if(!state.questions.length)throw new Error("इस Test में प्रश्न उपलब्ध नहीं हैं। Teacher से संपर्क करें।");
