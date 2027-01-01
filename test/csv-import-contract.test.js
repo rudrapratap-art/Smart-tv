@@ -20,7 +20,13 @@ test("web CSV import rejects missing class, subject, chapter and answer columns"
   assert.ok(app.includes('if(!cls)throw new Error'));
 });
 
-test("web CSV import skips duplicates without merging different class categories", () => {\n  assert.ok(app.includes("const fingerprint=q=>[q.cls,q.subject,q.chapter,q.hi,q.en,...q.opts]"));\n  assert.ok(app.includes("const seen=new Set(questions.map(fingerprint))"));\n  assert.ok(app.includes("const additions=imported.filter"));\n});\n\ntest("Telegram CSV parser handles LF, CRLF and CR line endings", () => {
+test("web CSV import skips duplicates without merging different class categories", () => {
+  assert.ok(app.includes("const fingerprint=q=>[q.cls,q.subject,q.chapter,q.hi,q.en,...q.opts]"));
+  assert.ok(app.includes("const seen=new Set(questions.map(fingerprint))"));
+  assert.ok(app.includes("const additions=imported.filter"));
+});
+
+test("Telegram CSV parser handles LF, CRLF and CR line endings", () => {
   assert.ok(bot.includes('ch === "\\n" || ch === "\\r"'));
 });
 
