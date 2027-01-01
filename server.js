@@ -324,7 +324,7 @@ app.get("/api/gamification/leaderboard", guestReadLimit, async (req, res) => {
   } catch (error) { console.error("Leaderboard:",error.message); res.status(500).json({error:"Leaderboard load नहीं हो सका।"}); }
 });
 
-app.get("/api/gamification/badges", guestReadLimit, async (req,res) => {
+app.get("/api/gamification/badges", requireAdmin, async (req,res) => {
   try {
     if (!db.isConfigured()) return res.status(503).json({error:"Badges database अभी उपलब्ध नहीं है।"});
     const lookup=gamification.validateBadgeLookup({studentName:req.query.studentName,className:req.query.class});
