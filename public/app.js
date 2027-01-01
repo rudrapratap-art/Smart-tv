@@ -546,7 +546,7 @@ if($("importCsv"))$("importCsv").onchange=async e=>{
   if(!imported.length)throw new Error("CSV में valid questions नहीं मिले");
   const emptyOptions=imported.filter(q=>q.opts.some(v=>!v));
   if(emptyOptions.length)throw new Error(emptyOptions.length+" प्रश्नों में कुछ options खाली हैं। CSV header A, B, C, D जाँचें।");
-  questions.push(...imported);persist();toast(imported.length+" questions imported");
+  const fingerprint=q=>[q.cls,q.subject,q.chapter,q.hi,q.en,...q.opts].map(value=>String(value||"").trim().toLowerCase()).join("|");\n  const seen=new Set(questions.map(fingerprint));\n  const additions=imported.filter(q=>{const key=fingerprint(q);if(seen.has(key))return false;seen.add(key);return true});\n  if(!additions.length)throw new Error("सभी questions पहले से मौजूद हैं; कोई duplicate add नहीं किया गया।");\n  questions.push(...additions);persist();toast(additions.length+" questions imported; "+(imported.length-additions.length)+" duplicates skipped");
  }catch(err){toast("Import failed: "+err.message);console.error(err)}finally{e.target.value=""}
 };
 renderScores();
