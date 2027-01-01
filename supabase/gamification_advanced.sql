@@ -69,6 +69,7 @@ begin
   delete from public.telegram_quiz_responses where created_at < now() - interval '2 months';
   delete from public.telegram_quizzes where created_at < now() - interval '2 months';
   delete from public.classroom_student_scores where created_at < now() - interval '2 months';
+  delete from public.student_attendance where attendance_date < current_date - interval '2 months';
   delete from public.student_quiz_attempts where created_at < now() - interval '2 months';
   delete from public.gamification_points where created_at < now() - interval '2 months';
   delete from public.gamification_badges where earned_at < now() - interval '2 months';
